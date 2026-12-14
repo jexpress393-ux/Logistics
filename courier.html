@@ -681,6 +681,85 @@
             FIN_DB:  "https://script.google.com/macros/s/AKfycbzfXkrG5LJlMlCDtDPu4DDlSHyXMnQTksLYZA7Mq78Hu-XHBIJk3MAst2pdRf0jUhkNbg/exec"
         };
 
+        // (ملاحظة 13) إشعارات الهاتف: Firebase Cloud Messaging - بيتحمّل بس لما الإذن يبقى ممنوح
+        const JET_FCM_CONFIG = {
+            "apiKey": "AIzaSyATipuyNaYVTYv1-KxduHwrfcUAfIAPZNA",
+            "authDomain": "jet-logistics-583be.firebaseapp.com",
+            "projectId": "jet-logistics-583be",
+            "storageBucket": "jet-logistics-583be.firebasestorage.app",
+            "messagingSenderId": "1072364430095",
+            "appId": "1:1072364430095:web:4caa5323a44c7ff239547a"
+        };
+        const JET_FCM_VAPID = 'BK_-RhyQ92VDGh8HLGHRi8QPxWKqU3L57eTaVkuvKIF23i3SQjm-wpImjK6hvhnCMhn3xt6ncEnOR61TIQK62G0';
+        function jetLoadScriptOnce(src) {
+            return new Promise(function (resolve, reject) {
+                if (document.querySelector('script[data-jet-src="' + src + '"]')) return resolve();
+                const el = document.createElement('script');
+                el.src = src;
+                el.setAttribute('data-jet-src', src);
+                el.onload = function () { resolve(); };
+                el.onerror = function () { reject(new Error('تعذر تحميل مكتبة الإشعارات')); };
+                document.head.appendChild(el);
+            });
+        }
+        // الإشعارات بتتطلب لوحدها أول ما الصفحة تفتح - مفيش زرار
+        function jetPushSession_() {
+            try {
+                const s = JSON.parse(localStorage.getItem('swift_active_session') || 'null');
+                return (s && s.token) ? s : null;
+            } catch (e) { return null; }
+        }
+        async function jetRegisterPush_(sess) {
+            try {
+                await jetLoadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+                await jetLoadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+                if (!firebase.apps.length) firebase.initializeApp(JET_FCM_CONFIG);
+                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+                const pushToken = await firebase.messaging().getToken({ vapidKey: JET_FCM_VAPID, serviceWorkerRegistration: reg });
+                if (!pushToken) return false;
+                await fetch(JET_CLOUD_URLS.CORE_DB, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'SUBSCRIBE_PUSH', token: sess.token || '', pushToken: pushToken, role: sess.role || '', code: sess.code || '', name: sess.name || '', store: sess.store || '', device: String(navigator.userAgent).slice(0, 80) })
+                }).then(function (r) { return r.json(); }).catch(function () { return null; });
+                return true;
+            } catch (e) { return false; }
+        }
+        // مفيش صوت ولا رسالة خطأ: أي فشل هنا بيسكت خالص ومش بيأثر على الصفحة
+        async function jetAutoPush_() {
+            try {
+                if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+                if (Notification.permission === 'denied') return;
+                const sess = jetPushSession_();
+                if (!sess) return;
+                if (Notification.permission === 'default') {
+                    let tries = 0;
+                    try { tries = parseInt(localStorage.getItem('jet_push_ask_n') || '0', 10) || 0; } catch (e) { }
+                    if (tries >= 2) return;
+                    try { localStorage.setItem('jet_push_ask_n', String(tries + 1)); } catch (e) { }
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') return;
+                }
+                await jetRegisterPush_(sess);
+            } catch (e) { }
+        }
+        // لو وافق على الإشعارات بعدين من إعدادات المتصفح أو من Site Controls، بنسجّل الجهاز من غير ما نسأله تاني
+        function jetWatchPushPermission_() {
+            try {
+                if (!navigator.permissions || !navigator.permissions.query) return;
+                navigator.permissions.query({ name: 'notifications' }).then(function (st) {
+                    st.onchange = function () {
+                        try {
+                            if (st.state !== 'granted') return;
+                            const s = jetPushSession_();
+                            if (s) jetRegisterPush_(s);
+                        } catch (e) { }
+                    };
+                }).catch(function () { });
+            } catch (e) { }
+        }
+        window.addEventListener('load', function () { setTimeout(jetAutoPush_, 700); jetWatchPushPermission_(); });
+
         const companyProfile = JSON.parse(localStorage.getItem('jet_company_profile') || 'null') || {
             name: localStorage.getItem('jet_company_name') || 'JET',
             tagline: 'جيت للشحن والخدمات اللوجستية',
