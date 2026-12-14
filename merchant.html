@@ -170,6 +170,19 @@
             <button onclick="openPayoutModal()" class="hidden sm:flex px-3 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-xl text-xs font-bold items-center gap-1.5 transition">
                 <i class="fa-solid fa-money-bill-transfer"></i><span>طلب توريد</span>
             </button>
+            <div class="relative" id="notif-wrap">
+                <button onclick="toggleNotifications(event)" title="الإشعارات" class="relative px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1 transition">
+                    <i class="fa-regular fa-bell"></i>
+                    <span id="notif-badge" class="absolute -top-1 -left-1 min-w-[16px] h-4 px-1 rounded-full bg-brand text-white text-[9px] font-black flex items-center justify-center hidden">0</span>
+                </button>
+                <div id="notif-panel" class="hidden absolute left-0 mt-2 w-80 max-w-[90vw] bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden">
+                    <div class="p-3 border-b bg-slate-50 flex items-center justify-between">
+                        <span class="text-xs font-black text-slate-800"><i class="fa-solid fa-bell text-brand ml-1"></i> الإشعارات</span>
+                        <button onclick="closeNotifications()" class="text-slate-400 hover:text-rose-600 text-xs px-1"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div id="notif-list" class="max-h-80 overflow-y-auto divide-y divide-slate-100"></div>
+                </div>
+            </div>
             <a href="index.html" onclick="localStorage.removeItem('swift_active_session')" title="تسجيل الخروج" class="px-2.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold flex items-center gap-1 transition">
                 <i class="fa-solid fa-power-off"></i>
             </a>
@@ -1239,6 +1252,56 @@
         // =========================================================================
         // عرض كافة الأقسام
         // =========================================================================
+        // =========================================================================
+        // (8) جرس الإشعارات: شحنات المتجر نفسه فقط (إنشاء، تغيير حالة، تحصيل، توريد)
+        // =========================================================================
+        let notificationsOpen = false;
+        function buildNotifications() {
+            const items = [];
+            (myOrders || []).forEach(o => {
+                const awb = String(o.awb || '').trim();
+                if (!awb) return;
+                if (o.createdAt) items.push({ icon: 'fa-box', cls: 'text-blue-600 bg-blue-50', title: 'شحنة جديدة #' + awb, sub: (o.recipient || ''), time: o.createdAt });
+                if (o.actionAt) items.push({ icon: 'fa-arrows-rotate', cls: 'text-amber-600 bg-amber-50', title: 'حالة #' + awb + ': ' + (o.status || ''), sub: o.recipient || '', time: o.actionAt });
+                if ((parseFloat(o.paid) || 0) > 0) items.push({ icon: 'fa-sack-dollar', cls: 'text-emerald-600 bg-emerald-50', title: 'تحصيل #' + awb, sub: (o.paid || 0) + ' ج.م', time: o.actionAt || o.createdAt || '' });
+                if (o.settledMerchant) items.push({ icon: 'fa-money-bill-transfer', cls: 'text-purple-600 bg-purple-50', title: 'تم توريد مستحقات #' + awb, sub: 'تم التوريد ✓', time: o.actionAt || '' });
+            });
+            return items.slice(-60).reverse();
+        }
+
+        function renderNotifications() {
+            const list = document.getElementById('notif-list');
+            const badge = document.getElementById('notif-badge');
+            if (!list || !badge) return;
+            const items = buildNotifications();
+            badge.innerText = items.length > 99 ? '99+' : items.length;
+            badge.classList.toggle('hidden', items.length === 0);
+            list.innerHTML = items.length === 0
+                ? '<div class="p-6 text-center text-slate-400 font-bold text-xs">لا توجد إشعارات حتى الآن</div>'
+                : items.map(n => '<div class="p-2.5 flex items-start gap-2 hover:bg-slate-50">' +
+                    '<span class="w-7 h-7 rounded-lg ' + n.cls + ' flex items-center justify-center flex-shrink-0"><i class="fa-solid ' + n.icon + ' text-[11px]"></i></span>' +
+                    '<div class="min-w-0 flex-1"><div class="text-[11px] font-black text-slate-800 truncate">' + n.title + '</div>' +
+                    '<div class="text-[10px] font-bold text-slate-500 truncate">' + n.sub + '</div>' +
+                    '<div class="text-[9px] font-bold text-slate-400 mt-0.5">' + n.time + '</div></div></div>').join('');
+        }
+        function toggleNotifications(e) {
+            if (e) e.stopPropagation();
+            const panel = document.getElementById('notif-panel');
+            if (!panel) return;
+            notificationsOpen = !notificationsOpen;
+            if (notificationsOpen) renderNotifications();
+            panel.classList.toggle('hidden', !notificationsOpen);
+        }
+        function closeNotifications() {
+            notificationsOpen = false;
+            document.getElementById('notif-panel')?.classList.add('hidden');
+        }
+        document.addEventListener('click', function (e) {
+            const wrap = document.getElementById('notif-wrap');
+            if (wrap && !wrap.contains(e.target)) closeNotifications();
+        });
+        window.addEventListener('load', function () { setTimeout(function () { try { renderNotifications(); } catch (e) {} }, 1200); });
+
         function renderAll() {
             applyCompanyBranding();
 
