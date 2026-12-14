@@ -1353,6 +1353,7 @@
                 }
 
                 isInitialCloudLoaded = true;
+                jetOrderBaseline = jetSnapshotOrders(ordersData);
 
                 if (finRes && finRes.status === 'success') {
                     connected = true;
@@ -1415,6 +1416,23 @@
             }
         }
 
+        // ===== حفظ الشحنات: بنبعت الصفوف اللي اتغيّرت بس (مفيش إعادة كتابة للجدول كله) =====
+        let jetOrderBaseline = null;   // awb -> JSON وقت آخر مزامنة ناجحة
+        function jetSnapshotOrders(list) {
+            const m = {};
+            (list || []).forEach(o => { if (o && o.awb) m[String(o.awb).toUpperCase()] = JSON.stringify(o); });
+            return m;
+        }
+        function jetChangedFields(beforeJson, nowOrder) {
+            const fields = {};
+            let old = null;
+            try { old = beforeJson ? JSON.parse(beforeJson) : null; } catch (e) { old = null; }
+            Object.keys(nowOrder).forEach(k => {
+                if (JSON.stringify(nowOrder[k]) !== JSON.stringify(old[k])) fields[k] = nowOrder[k];
+            });
+            return fields;
+        }
+
         async function pushToOpsDB(deletedAwbsList = []) {
             if (!isInitialCloudLoaded) return;
             setSyncStatus('saving', '⏳ جاري حفظ الشحنات في شيت التشغيل (Ops_DB)...');
@@ -1432,13 +1450,48 @@
                     });
                 }
 
-                const res = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'SYNC_ORDERS', orders: ordersData })
+                // (تعديل) بنبعت اللي اتغيّر بس: صف واحد لكل أوردر اتعدل، وحذف صريح للي اتشال
+                const base = jetOrderBaseline || {};
+                const current = {};
+                const patches = [];
+                const newOnes = [];
+                ordersData.forEach(o => {
+                    if (!o || !o.awb) return;
+                    const key = String(o.awb).toUpperCase();
+                    current[key] = true;
+                    if (!base[key]) { newOnes.push(o); return; }
+                    const fields = jetChangedFields(base[key], o);
+                    if (Object.keys(fields).length) patches.push({ awb: o.awb, fields });
                 });
-                const result = await res.json();
-                if (!result || result.status !== 'success') throw new Error(result?.message || 'رفض الشيت عملية الحفظ');
+                const deletes = [];
+                Object.keys(base).forEach(k => { if (!current[k]) deletes.push(k); });
+                (deletedAwbsList || []).forEach(a => { if (a) deletes.push(String(a).toUpperCase()); });
+
+                if (patches.length) {
+                    const res = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'BATCH_PATCH', patches })
+                    });
+                    const result = await res.json();
+                    if (!result || result.status !== 'success') throw new Error(result?.message || 'رفض الشيت عملية الحفظ');
+                }
+                for (const ord of newOnes) {
+                    const r = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'APPEND_ORDER', order: ord })
+                    }).then(x => x.json()).catch(() => null);
+                    if (!r || r.status !== 'success') throw new Error('تعذر إضافة البوليصة الجديدة');
+                }
+                for (const awb of Array.from(new Set(deletes))) {
+                    await fetch(PRIME_CLOUD_URLS.OPS_DB, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'DELETE_ORDER', awb })
+                    }).then(x => x.json()).catch(() => null);
+                }
+                jetOrderBaseline = jetSnapshotOrders(ordersData);
 
                 fetch(PRIME_CLOUD_URLS.CORE_DB, {
                     method: 'POST',
