@@ -401,6 +401,7 @@
                     <div class="flex items-center gap-2">
                         <button onclick="bulkDeleteSelectedMerchants()" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold flex items-center gap-1.5 shadow"><i class="fa-solid fa-trash-can"></i> حذف التجار المحددين</button>
                         <button onclick="openMerchantModal()" class="px-4 py-1.5 bg-brand hover-bg-brand text-white rounded-xl font-bold shadow">+ إضافة تاجر جديد</button>
+                        <button onclick="openSettlementModesModal()" class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-xl font-bold shadow"><i class="fa-solid fa-sliders ml-1"></i> أوضاع التسوية</button>
                     </div>
                 </div>
 
@@ -798,6 +799,36 @@
 
     <!-- حاوية النوافذ المنبثقة -->
     <div id="modals-container"></div>
+
+    <!-- نافذة أوضاع التسوية لكل تاجر -->
+    <div id="modal-settlement-modes" onclick="handleBackdropClick(event, 'modal-settlement-modes')" class="modal-backdrop fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-3 sm:p-4 z-50">
+        <div class="modal-card bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden text-xs">
+            <div class="p-4 border-b bg-slate-50 flex justify-between items-center">
+                <h3 class="font-black text-sm sm:text-base"><i class="fa-solid fa-sliders text-amber-500 ml-1"></i> أوضاع تسوية التجار</h3>
+                <button onclick="closeModal('modal-settlement-modes')" class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body-scroll p-4 space-y-4">
+                <p class="text-[11px] font-bold text-slate-500 leading-relaxed">كل تاجر تقدر تحدد له وضع التسوية لوحده. الوضع (أ) هو الوضع الحالي ولا يغير أي شيء. التغيير بيأثر على بوابة التاجر فقط، ومفيش أي أوردر بيتشال من الشيت.</p>
+                <div class="bg-slate-50 border rounded-xl p-3 space-y-2">
+                    <label class="font-extrabold text-slate-800 block">وضع افتراضي للتجار الجدد</label>
+                    <select id="settle-default-mode" class="w-full px-3 py-2 text-xs border rounded-xl bg-white font-bold">
+                        <option value="A">(أ) الأوردر والنقدية يظهروا للتاجر فوراً — الوضع الحالي</option>
+                        <option value="B">(ب) الحالة تظهر، والنقدية تتحسب بعد استلام الشركة نقدية المندوب</option>
+                        <option value="C">(ج) لا شيء يظهر للتاجر قبل استلام الشركة نقدية المندوب</option>
+                    </select>
+                    <button onclick="applySettlementModeToAllMerchants()" class="w-full px-3 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl font-black">تطبيق الوضع المختار على كل التجار</button>
+                </div>
+                <div>
+                    <span class="font-extrabold text-slate-800 block mb-1.5">وضع كل تاجر</span>
+                    <div id="settle-merchants-list" class="border rounded-xl overflow-hidden"></div>
+                </div>
+            </div>
+            <div class="p-4 border-t bg-slate-50 flex justify-end gap-2">
+                <button onclick="closeModal('modal-settlement-modes')" class="px-4 py-2 bg-slate-200 rounded-xl font-bold">إغلاق</button>
+                <button onclick="saveSettlementModes()" class="px-5 py-2 bg-emerald-600 text-white rounded-xl font-black shadow">حفظ الأوضاع</button>
+            </div>
+        </div>
+    </div>
     <div id="print-mount-root"></div>
     <!-- ================= المحرك البرمجي الشامل والكامل للوحة إدارة JET Shipping & Logistics ================= -->
     <script>
@@ -1736,6 +1767,62 @@
             document.getElementById('select-all-merchants').checked = false;
             renderAll(); pushToCoreDB();
         }
+        // =========================================================================
+        // أوضاع التسوية (7): بتتخزن جوه إعدادات الشركة اللي بتتزامن مع CORE_DB
+        // =========================================================================
+        function getSettlementModeFor(m) {
+            const cfg = (companyProfile && companyProfile.settlementModes) || {};
+            const byMerchant = cfg.byMerchant || {};
+            const code = String((m && m.code) || '').trim();
+            const store = String((m && m.store) || '').trim();
+            const chosen = byMerchant[code] || byMerchant[store] || cfg.defaultMode || 'A';
+            return ['A', 'B', 'C'].includes(chosen) ? chosen : 'A';
+        }
+        function openSettlementModesModal() {
+            renderSettlementModesList();
+            openModal('modal-settlement-modes');
+        }
+        function renderSettlementModesList() {
+            const cfg = (companyProfile && companyProfile.settlementModes) || {};
+            const defSel = document.getElementById('settle-default-mode');
+            if (defSel) defSel.value = cfg.defaultMode || 'A';
+            const box = document.getElementById('settle-merchants-list');
+            if (!box) return;
+            if (merchantsData.length === 0) {
+                box.innerHTML = '<div class="p-4 text-center text-slate-400 font-bold">لا يوجد تجار مسجلين حالياً</div>';
+                return;
+            }
+            box.innerHTML = merchantsData.map((m, i) => {
+                const mode = getSettlementModeFor(m);
+                const opt = (v, t) => '<option value="' + v + '"' + (mode === v ? ' selected' : '') + '>' + t + '</option>';
+                return '<div class="flex flex-wrap items-center justify-between gap-2 p-2.5 border-b last:border-b-0">' +
+                    '<div class="text-xs font-bold text-slate-800">' + m.store + ' <span class="text-slate-400">(#' + (m.code || '') + ')</span></div>' +
+                    '<select data-merchant-idx="' + i + '" class="settle-mode-select px-2.5 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold">' +
+                        opt('A', '(أ) فوري — الوضع الحالي') +
+                        opt('B', '(ب) الحالة بس، والنقدية بعد الاستلام') +
+                        opt('C', '(ج) مفيش حاجة قبل الاستلام') +
+                    '</select></div>';
+            }).join('');
+        }
+        function applySettlementModeToAllMerchants() {
+            const mode = document.getElementById('settle-default-mode')?.value || 'A';
+            document.querySelectorAll('.settle-mode-select').forEach(sel => { sel.value = mode; });
+        }
+        function saveSettlementModes() {
+            const cfg = { defaultMode: document.getElementById('settle-default-mode')?.value || 'A', byMerchant: {} };
+            document.querySelectorAll('.settle-mode-select').forEach(sel => {
+                const m = merchantsData[parseInt(sel.dataset.merchantIdx)];
+                if (!m) return;
+                const key = String(m.code || m.store || '').trim();
+                if (key) cfg.byMerchant[key] = sel.value;
+            });
+            companyProfile.settlementModes = cfg;
+            localStorage.setItem('jet_company_profile', JSON.stringify(companyProfile));
+            pushToCoreDB();
+            closeModal('modal-settlement-modes');
+            alert('✅ تم حفظ أوضاع التسوية');
+        }
+
         function openMerchantSheetModal(storeName) {
             activeMerchantSheetStore = storeName;
             const m = merchantsData.find(x => x.store === storeName) || { store: storeName, code: 'MER', phone: '' };
