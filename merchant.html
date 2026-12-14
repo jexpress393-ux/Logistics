@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <!-- ===== (إضافة أمان) إرفاق توكن الجلسة مع كل طلب للسحابة - لا يغيّر أي سلوك حالي ===== -->
+        <!-- ===== (إضافة أمان) إرفاق توكن الجلسة مع كل طلب للسحابة + تجديد تلقائي لو انتهت الجلسة ===== -->
     <script>
     (function () {
         if (window.__jetAuthShim) return;
         window.__jetAuthShim = true;
         var KEYS = ['AKfycbwMkR3CxKnBge9G', 'AKfycbzX5ZNPOtNWCxvd', 'AKfycbzfXkrG5LJlMlCD'];
+        var CORE_URL = 'https://script.google.com/macros/s/AKfycbwMkR3CxKnBge9Gxd80yyv-7wRlTjlbbLj5xKTLUr5GFY14SzI31vRcmD5r_mIEQ-dlww/exec';
         function jetSessionToken() {
             try {
                 var s = JSON.parse(localStorage.getItem('swift_active_session') || 'null');
@@ -14,27 +15,96 @@
             } catch (e) { return ''; }
         }
         window.jetSessionToken = jetSessionToken;
+
+        function jetReadSession() {
+            try { return JSON.parse(localStorage.getItem('swift_active_session') || 'null'); } catch (e) { return null; }
+        }
+
+        // بيرجّع نسخة الطلب بعد ما يحط فيها التوكن (بدون أي تغيير في سلوك الطلب الأصلي)
+        function jetApplyToken(input, init, tok) {
+            try {
+                var url = typeof input === 'string' ? input : ((input && input.url) || '');
+                var isCloud = tok && KEYS.some(function (k) { return url.indexOf(k) !== -1; });
+                if (!isCloud) return { input: input, init: init };
+                var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                if (method === 'POST') {
+                    if (init && typeof init.body === 'string' && init.body.charAt(0) === '{' && init.body.indexOf('"token"') === -1) {
+                        var obj = JSON.parse(init.body);
+                        obj.token = tok;
+                        init = Object.assign({}, init, { body: JSON.stringify(obj) });
+                    }
+                } else if (url.indexOf('token=') === -1 && typeof input === 'string') {
+                    input = url + (url.indexOf('?') === -1 ? '?' : '&') + 'token=' + encodeURIComponent(tok);
+                }
+                return { input: input, init: init };
+            } catch (e) { return { input: input, init: init }; }
+        }
+
+        // تنبيه واضح وصريح لو الجلسة انتهت ومقدرناش نجددها - بدل ما الصفحة تفضل فاضية وتقول محدث
+        function jetShowAuthBanner() {
+            try {
+                if (document.getElementById('jet-auth-banner')) return;
+                var b = document.createElement('div');
+                b.id = 'jet-auth-banner';
+                b.setAttribute('dir', 'rtl');
+                b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#c8102e;color:#fff;font-family:Cairo,Tahoma,sans-serif;font-weight:800;font-size:13px;line-height:1.6;padding:10px 14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.28)';
+                b.innerHTML = 'انتهت الجلسة ومقدرناش نجددها تلقائيًا. البيانات المعروضة غير محدثة. ' +
+                    '<a id="jet-auth-banner-link" href="index.html" style="color:#fff;text-decoration:underline;cursor:pointer">اضغط هنا لتسجيل الدخول مرة أخرى</a>';
+                var link = b.querySelector('#jet-auth-banner-link');
+                if (link) link.onclick = function () {
+                    try { localStorage.removeItem('swift_active_session'); } catch (e) { }
+                    window.location.href = 'index.html';
+                    return false;
+                };
+                (document.body || document.documentElement).appendChild(b);
+            } catch (e) { }
+        }
+
+        var jetRefreshing = null;
+        function jetRefreshToken() {
+            if (jetRefreshing) return jetRefreshing;
+            var s = jetReadSession();
+            if (!s || !s.user || !s.pass) return Promise.resolve('');
+            jetRefreshing = origFetch.call(window, CORE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'LOGIN', user: s.user, pass: s.pass })
+            }).then(function (r) { return r.json(); }).then(function (j) {
+                jetRefreshing = null;
+                if (!j || j.status !== 'success' || !j.token) return '';
+                s.token = String(j.token);
+                if (j.role) s.role = j.role;
+                if (j.code) s.code = j.code;
+                if (j.store !== undefined) s.store = j.store;
+                if (j.name) s.name = j.name;
+                try { localStorage.setItem('swift_active_session', JSON.stringify(s)); } catch (e) { }
+                return s.token;
+            }).catch(function () { jetRefreshing = null; return ''; });
+            return jetRefreshing;
+        }
+
         var origFetch = window.fetch;
         if (typeof origFetch === 'function') {
             window.fetch = function (input, init) {
-                try {
-                    var tok = jetSessionToken();
-                    var url = typeof input === 'string' ? input : ((input && input.url) || '');
-                    var isCloud = tok && KEYS.some(function (k) { return url.indexOf(k) !== -1; });
-                    if (isCloud) {
-                        var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-                        if (method === 'POST') {
-                            if (init && typeof init.body === 'string' && init.body.charAt(0) === '{' && init.body.indexOf('"token"') === -1) {
-                                var obj = JSON.parse(init.body);
-                                obj.token = tok;
-                                init = Object.assign({}, init, { body: JSON.stringify(obj) });
-                            }
-                        } else if (url.indexOf('token=') === -1 && typeof input === 'string') {
-                            input = url + (url.indexOf('?') === -1 ? '?' : '&') + 'token=' + encodeURIComponent(tok);
-                        }
-                    }
-                } catch (e) { }
-                return origFetch.call(this, input, init);
+                var applied = jetApplyToken(input, init, jetSessionToken());
+                return origFetch.call(this, applied.input, applied.init).then(function (resp) {
+                    var ct = '';
+                    try { ct = (resp.headers && resp.headers.get) ? String(resp.headers.get('content-type') || '') : ''; } catch (e) { ct = ''; }
+                    if (ct.indexOf('json') === -1) return resp;
+                    return resp.clone().text().then(function (txt) {
+                        if (!txt || txt.indexOf('UNAUTHORIZED') === -1) return resp;
+                        return jetRefreshToken().then(function (tok) {
+                            if (!tok) { jetShowAuthBanner(); return resp; }
+                            var again = jetApplyToken(input, init, tok);
+                            return origFetch.call(window, again.input, again.init).then(function (resp2) {
+                                return resp2.clone().text().then(function (t2) {
+                                    if (t2 && t2.indexOf('UNAUTHORIZED') !== -1) jetShowAuthBanner();
+                                    return resp2;
+                                }).catch(function () { return resp2; });
+                            });
+                        });
+                    }).catch(function () { return resp; });
+                });
             };
         }
     })();
@@ -1233,7 +1303,11 @@
                     myOrders = applySettlementModeToOrders(myOrders);
                 }
 
-                setSyncStatus('ok', `✅ محدث من سحابة ${companyProfile.name} (${myOrders.length} شحنة) ✓`);
+                if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success') {
+                    setSyncStatus('ok', `✅ محدث من سحابة ${companyProfile.name} (${myOrders.length} شحنة) ✓`);
+                } else {
+                    setSyncStatus('error', '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (شحناتك غير محدثة)');
+                }
             } catch (e) {
                 setSyncStatus('error', '❌ تعذر التحديث من السحابة');
             }
