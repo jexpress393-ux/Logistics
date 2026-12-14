@@ -875,9 +875,37 @@
         // =========================================================================
         // جلب البيانات الحية + إعدادات الشركة ورقم الواتساب من شيتات JET الثلاثة
         // =========================================================================
+        // (ملاحظة 14 - سرعة) اعرض آخر نسخة محفوظة فورًا، وحدّثها من السحابة بعدها.
+        // نفس القراءة من الشيت بالظبط، بس الشاشة مش بتستنى الشبكة عشان تعرض.
+        const JET_SNAPSHOT_KEY = 'jet_snapshot_partner_v1';
+        function jetSaveSnapshot() {
+            try {
+                const snap = { ts: Date.now(), data: { company: companyProfile, partners: partnersList, partner: currentPartner, metrics: summaryMetrics } };
+                const str = JSON.stringify(snap);
+                if (str && str.length < 1500000) localStorage.setItem(JET_SNAPSHOT_KEY, str);
+            } catch (e) { }
+        }
+        function jetHydrateSnapshot() {
+            let snap = null;
+            try { snap = JSON.parse(localStorage.getItem(JET_SNAPSHOT_KEY) || 'null'); } catch (e) { return false; }
+            if (!snap || !snap.data) return false;
+            try {
+
+                const d = snap.data;
+                if (d.company && typeof d.company === 'object') companyProfile = Object.assign({}, companyProfile, d.company);
+                if (Array.isArray(d.partners) && d.partners.length) partnersList = d.partners;
+                if (d.partner && typeof d.partner === 'object') currentPartner = d.partner;
+                if (d.metrics && typeof d.metrics === 'object') summaryMetrics = Object.assign({}, summaryMetrics, d.metrics);
+                if (!d.metrics) return false;
+                renderPartnerDashboard();
+                return true;
+            } catch (e) { return false; }
+        }
+
         async function pullPartnerSummaryFromSheets(manualRefresh = false) {
             const dot = document.getElementById('jet-sync-dot'), txt = document.getElementById('jet-sync-text'), bar = document.getElementById('jet-loader-bar');
             if (manualRefresh && txt) txt.innerText = '⏳ جاري تحديث الأرقام والمعاملات...';
+            try { if (jetHydrateSnapshot() && txt) txt.innerText = '⏳ بيانات محفوظة — جاري التحديث من الشيت...'; } catch (e) { }
 
             syncCurrentPartnerFromStorageAndSession();
             const safetyTimer = setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 2400);
@@ -968,6 +996,7 @@
                     myPayoutLogs: myLogs, logsPaidSum
                 };
 
+                try { jetSaveSnapshot(); } catch (e) { }
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success' && finRes && finRes.status === 'success') {
                     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
                     if (txt) txt.innerText = `البيانات المالية محدثة ✓`;
