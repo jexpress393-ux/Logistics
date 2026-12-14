@@ -321,6 +321,16 @@ window.EMBEDDED_JET_BG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gH
         ];
         let cloudOrders = [];
 
+        // حالة تحميل الحسابات من الشيت: بتمنع رسالة "بيانات غير صحيحة" أثناء التحميل
+        let cloudAccountsReady = false;
+        let resolveCloudAccountsReady = null;
+        const cloudAccountsReadyPromise = new Promise(res => { resolveCloudAccountsReady = res; });
+        function markCloudAccountsReady() {
+            if (cloudAccountsReady) return;
+            cloudAccountsReady = true;
+            if (resolveCloudAccountsReady) resolveCloudAccountsReady();
+        }
+
         // عرض الشعار الأصلي (يفحص الصورة المدمجة أو ملف الصورة بجوار الكود أو الرسم المتجهي المطابق)
         function renderJETBrandAssets() {
             const savedLogo = window.EMBEDDED_JET_LOGO || localStorage.getItem('jet_permanent_logo_base64') || '';
@@ -524,6 +534,8 @@ window.EMBEDDED_JET_BG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gH
                 bar.style.width = '100%';
             }
 
+            markCloudAccountsReady();
+
             setTimeout(() => {
                 document.getElementById('cloud-preloader').classList.add('loaded');
                 document.getElementById('main-gateway-wrapper').classList.remove('opacity-0');
@@ -543,11 +555,19 @@ window.EMBEDDED_JET_BG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gH
             );
         }
 
-        function handleGatewayLogin(event) {
+        async function handleGatewayLogin(event) {
             event.preventDefault();
+            const alertBox = document.getElementById('login-alert');
+
+            // استنى قائمة الحسابات تخلص تحميل من الشيت بدل ما تظهر "بيانات الدخول غير صحيحة" أثناء التحميل
+            if (!cloudAccountsReady) {
+                alertBox.className = "flex p-3.5 rounded-2xl text-xs font-extrabold items-center gap-2.5 bg-blue-50 text-blue-800 border border-blue-200";
+                alertBox.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-base"></i><span>جاري تحميل بيانات الحساب من السحابة، لحظة ويتم الدخول...</span>`;
+                await Promise.race([cloudAccountsReadyPromise, new Promise(res => setTimeout(res, 20000))]);
+            }
+
             const userInp = document.getElementById('login-username').value;
             const passInp = String(document.getElementById('login-password').value || '').trim();
-            const alertBox = document.getElementById('login-alert');
 
             const account = findAccountByIdentifier(userInp);
 
