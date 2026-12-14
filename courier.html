@@ -105,6 +105,16 @@
             header, #main-sidebar, main, nav, #modals-container, #mobile-sidebar-backdrop, #jet-cloud-preloader, #jet-sync-badge, .modal-backdrop, .no-print { display: none !important; }
             #print-mount-root { display: block !important; position: static !important; width: 100% !important; background: white !important; }
         }
+
+        /* ===== (11) قوائم منسدلة داخل الصفحة بدل قائمة الموبايل ===== */
+        .jet-dd { position: relative; display: inline-flex; }
+        .jet-dd-native { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+        .jet-dd-btn { display: inline-flex !important; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; text-align: right; }
+        .jet-dd-btn::after { content: '\f078'; font-family: 'Font Awesome 6 Free', 'Font Awesome 5 Free'; font-weight: 900; font-size: 9px; opacity: .55; margin-inline-start: 6px; flex-shrink: 0; }
+        .jet-dd-menu { position: absolute; z-index: 70; inset-inline-start: 0; top: calc(100% + 4px); min-width: 100%; max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 12px 30px rgba(15,23,42,.18); padding: 4px; }
+        .jet-dd-item { display: block; width: 100%; text-align: right; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; color: #0f172a; background: transparent; border: 0; cursor: pointer; white-space: nowrap; }
+        .jet-dd-item:hover { background: #f1f5f9; }
+        .jet-dd-item.active { background: var(--brand-light, #fef2f2); color: var(--brand-primary, #c8102e); }
     </style>
 </head>
 <body class="text-slate-800 flex flex-col">
@@ -1300,6 +1310,70 @@
             renderAll();
             pullCourierDataFromSheets();
         });
+    </script>
+
+    <script>
+    // (11) تحويل القوائم المنسدلة لتفتح منيو جوه الصفحة بدل قائمة الموبايل
+    (function () {
+        let enhancing = false;
+        function enhanceSelect(sel) {
+            if (!sel || sel.dataset.jetDd === '1') return;
+            if (sel.closest('#notif-panel')) return;
+            if (!sel.options || sel.options.length === 0) return;
+            sel.dataset.jetDd = '1';
+            const wrap = document.createElement('span');
+            wrap.className = 'jet-dd';
+            sel.parentNode.insertBefore(wrap, sel);
+            wrap.appendChild(sel);
+            sel.classList.add('jet-dd-native');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = (sel.className || '').replace('jet-dd-native', '') + ' jet-dd-btn';
+            btn.setAttribute('aria-haspopup', 'listbox');
+            wrap.appendChild(btn);
+            const menu = document.createElement('div');
+            menu.className = 'jet-dd-menu hidden';
+            wrap.appendChild(menu);
+            function labelFor() { const o = sel.options[sel.selectedIndex]; return o ? o.textContent.trim() : ''; }
+            function syncLabel() { btn.textContent = labelFor(); btn.dataset.value = String(sel.value); }
+            function buildMenu() {
+                menu.innerHTML = Array.prototype.map.call(sel.options, function (o, i) {
+                    return '<button type="button" class="jet-dd-item' + (o.selected ? ' active' : '') + '" data-idx="' + i + '">' + o.textContent + '</button>';
+                }).join('');
+            }
+            btn.addEventListener('click', function (e) {
+                e.preventDefault(); e.stopPropagation();
+                document.querySelectorAll('.jet-dd-menu').forEach(function (m) { if (m !== menu) m.classList.add('hidden'); });
+                buildMenu();
+                menu.classList.toggle('hidden');
+            });
+            menu.addEventListener('click', function (e) {
+                const item = e.target.closest('.jet-dd-item');
+                if (!item) return;
+                e.preventDefault(); e.stopPropagation();
+                const idx = parseInt(item.dataset.idx, 10);
+                if (isNaN(idx) || !sel.options[idx]) return;
+                sel.selectedIndex = idx;
+                syncLabel();
+                menu.classList.add('hidden');
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            document.addEventListener('click', function () { menu.classList.add('hidden'); });
+            // لو الصفحة غيّرت القيمة أو الخيارات بنفسها، الزر بيتزامن معاها
+            setInterval(function () { if (btn.dataset.value !== String(sel.value)) syncLabel(); }, 500);
+            new MutationObserver(function () { buildMenu(); syncLabel(); }).observe(sel, { childList: true, subtree: true });
+            syncLabel();
+        }
+        function enhanceAll() {
+            enhancing = true;
+            document.querySelectorAll('select').forEach(enhanceSelect);
+            enhancing = false;
+        }
+        document.addEventListener('DOMContentLoaded', function () { setTimeout(enhanceAll, 300); });
+        window.addEventListener('load', function () { setTimeout(enhanceAll, 700); });
+        new MutationObserver(function () { if (enhancing) return; setTimeout(enhanceAll, 250); }).observe(document.body, { childList: true, subtree: true });
+        window.jetEnhanceSelects = enhanceAll;
+    })();
     </script>
 </body>
 </html>
