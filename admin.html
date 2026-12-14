@@ -341,7 +341,12 @@
                 <nav class="p-3 space-y-1 text-xs font-bold">
                     <div class="section-title text-[10px] font-extrabold text-slate-500 px-3 py-1 uppercase">التشغيل والمتابعة</div>
                     <button onclick="switchTab('tab-overview', this)" id="nav-btn-overview" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-brand text-white transition"><div class="flex items-center gap-3"><i class="fa-solid fa-chart-pie text-sm w-5 text-center"></i><span class="nav-label">مركز القيادة والماليات</span></div></button>
-                    <button onclick="switchTab('tab-orders', this)" id="nav-btn-orders" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 transition"><div class="flex items-center gap-3"><i class="fa-solid fa-boxes-stacked text-sm w-5 text-center text-amber-400"></i><span class="nav-label">إدارة الشحنات والتوزيع</span></div><span id="badge-orders" class="badge-count px-2 py-0.5 text-[10px] rounded-full bg-white/15 text-white">0</span></button>
+                    <div class="relative"><button onclick="jetToggleShipMenu(event)" id="nav-btn-orders" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 transition"><div class="flex items-center gap-3"><i class="fa-solid fa-boxes-stacked text-sm w-5 text-center text-amber-400"></i><span class="nav-label">إدارة الشحنات والتوزيع</span></div><span id="badge-orders" class="badge-count px-2 py-0.5 text-[10px] rounded-full bg-white/15 text-white">0</span></button>
+                    <div id="ship-menu" class="hidden absolute right-0 left-0 mt-1 bg-slate-800 border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
+                        <button onclick="jetSetShipScope('all')" class="w-full text-right px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition">كل الشحنات</button>
+                        <button onclick="jetSetShipScope('transit')" class="w-full text-right px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition">شحنات في الطريق</button>
+                        <button onclick="jetSetShipScope('money')" class="w-full text-right px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition">شحنات وصل فلوسها (تحت التوريد)</button>
+                    </div></div>
                     <button onclick="switchTab('tab-merchants', this)" id="nav-btn-merchants" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 transition"><div class="flex items-center gap-3"><i class="fa-solid fa-store text-sm w-5 text-center text-purple-400"></i><span class="nav-label">صفحة التجار والشيتات</span></div><span id="badge-merchants" class="badge-count px-2 py-0.5 text-[10px] rounded-full bg-purple-500/20 text-purple-300">0</span></button>
                     <button onclick="switchTab('tab-couriers', this)" id="nav-btn-couriers" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 transition"><div class="flex items-center gap-3"><i class="fa-solid fa-motorcycle text-sm w-5 text-center text-cyan-400"></i><span class="nav-label">المناديب وتقفيل العهدة</span></div><span id="badge-couriers" class="badge-count px-2 py-0.5 text-[10px] rounded-full bg-cyan-500/20 text-cyan-300">0</span></button>
                     <button onclick="switchTab('tab-partners', this)" id="nav-btn-partners" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 transition"><div class="flex items-center gap-3"><i class="fa-solid fa-handshake text-sm w-5 text-center text-indigo-400"></i><span class="nav-label">صفحة الشركاء ونسب الأرباح</span></div><span id="badge-partners" class="badge-count px-2 py-0.5 text-[10px] rounded-full bg-indigo-500/20 text-indigo-300">0</span></button>
@@ -2210,6 +2215,32 @@
             sel.value = (current === 'ALL' || uniq.includes(current)) ? current : 'ALL';
         }
 
+        // (ملاحظة 16) قائمة الشحنات في القائمة الجانبية: كل الشحنات / في الطريق / وصل فلوسها (تحت التوريد)
+        let jetShipScope = 'all';
+        function jetToggleShipMenu(event) {
+            if (event) { event.stopPropagation(); }
+            const m = document.getElementById('ship-menu');
+            if (!m) return;
+            m.classList.toggle('hidden');
+        }
+        function jetSetShipScope(scope) {
+            jetShipScope = scope || 'all';
+            const m = document.getElementById('ship-menu');
+            if (m) m.classList.add('hidden');
+            switchTab('tab-orders', document.getElementById('nav-btn-orders'));
+            renderOrders();
+        }
+        function jetShipMatches(o) {
+            const st = String(o.status || '').trim();
+            if (jetShipScope === 'transit') return st === 'مع المندوب' || st === 'تم الشحن مع المندوب';
+            if (jetShipScope === 'money') return st.indexOf('تم التسليم') > -1 && o.settledMerchant !== true;
+            return true;
+        }
+        document.addEventListener('click', function () {
+            const m = document.getElementById('ship-menu');
+            if (m) m.classList.add('hidden');
+        });
+
         function renderOrders() {
             const search = (document.getElementById('filter-orders-search')?.value || '').toLowerCase();
             const statusFilter = document.getElementById('filter-orders-status')?.value || 'ALL';
@@ -2227,7 +2258,8 @@
                 (statusFilter === 'ALL' || o.status === statusFilter) && (sourceFilter === 'ALL' || o.source === sourceFilter) &&
                 (courierFilter === 'ALL' || String(o.courier || '').trim() === courierFilter) &&
                 (merchantFilter === 'ALL' || String(o.merchant || '').trim() === merchantFilter) &&
-                (govFilter === 'ALL' || String(o.gov || '').trim() === govFilter)
+                (govFilter === 'ALL' || String(o.gov || '').trim() === govFilter) &&
+                jetShipMatches(o)
             );
 
             // ترقيم الصفحات: 100 شحنة لكل صفحة
