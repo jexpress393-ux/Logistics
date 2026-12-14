@@ -1236,8 +1236,54 @@
         // =========================================================================
         // المزامنة السحابية الحقيقية مع شيتات JET الثلاثة (بما فيها إعدادات الشركة)
         // =========================================================================
+        // (ملاحظة 14 - سرعة) اعرض آخر نسخة محفوظة فورًا، وحدّثها من السحابة بعدها.
+        // مفيش أي سلوك جديد بيتشال: نفس القراءة من الشيت، بس الشاشة مش بتستنى الشبكة.
+        const JET_SNAPSHOT_KEY = 'jet_snapshot_v1';
+        function jetSaveSnapshot() {
+            try {
+                const snap = {
+                    ts: Date.now(),
+                    core: { settings: companyProfile, merchants: merchantsData, couriers: couriersData, partners: partnersData, zones: zonesData, warehouse: warehouseData },
+                    ops: { orders: ordersData },
+                    fin: { summary: { withdrawnProfitsTotal, settledMerchantsPayouts }, expenses: expensesData, treasuryLogs: treasuryLogs }
+                };
+                const str = JSON.stringify(snap);
+                if (str && str.length < 1500000) localStorage.setItem(JET_SNAPSHOT_KEY, str);
+            } catch (e) { }
+        }
+        function jetHydrateSnapshot() {
+            let snap = null;
+            try { snap = JSON.parse(localStorage.getItem(JET_SNAPSHOT_KEY) || 'null'); } catch (e) { return false; }
+            if (!snap || !snap.ops || !Array.isArray(snap.ops.orders) || snap.ops.orders.length === 0) return false;
+            try {
+                if (snap.core) {
+                    if (snap.core.settings && typeof snap.core.settings === 'object') companyProfile = Object.assign({}, companyProfile, snap.core.settings);
+                    if (Array.isArray(snap.core.merchants) && snap.core.merchants.length) merchantsData.splice(0, merchantsData.length, ...snap.core.merchants);
+                    if (Array.isArray(snap.core.couriers) && snap.core.couriers.length) couriersData.splice(0, couriersData.length, ...snap.core.couriers);
+                    if (Array.isArray(snap.core.partners) && snap.core.partners.length) partnersData = snap.core.partners;
+                    if (Array.isArray(snap.core.zones) && snap.core.zones.length) zonesData.splice(0, zonesData.length, ...snap.core.zones);
+                    if (Array.isArray(snap.core.warehouse) && snap.core.warehouse.length) warehouseData.splice(0, warehouseData.length, ...snap.core.warehouse);
+                }
+                if (Array.isArray(snap.ops.orders) && snap.ops.orders.length) ordersData.splice(0, ordersData.length, ...snap.ops.orders);
+                if (snap.fin) {
+                    if (snap.fin.summary) {
+                        withdrawnProfitsTotal = parseFloat(snap.fin.summary.withdrawnProfitsTotal) || 0;
+                        settledMerchantsPayouts = parseFloat(snap.fin.summary.settledMerchantsPayouts) || 0;
+                    }
+                    if (Array.isArray(snap.fin.expenses)) expensesData.splice(0, expensesData.length, ...snap.fin.expenses);
+                    if (Array.isArray(snap.fin.treasuryLogs)) treasuryLogs.splice(0, treasuryLogs.length, ...snap.fin.treasuryLogs);
+                }
+                renderAll();
+                return true;
+            } catch (e) { return false; }
+        }
+
         async function pullAllFromGoogleSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري جلب أحدث البيانات من شيتات JET...');
+            // (ملاحظة 14) لو فيه نسخة محفوظة، اعرضها فورًا بدل ما الشاشة تفضل فاضية 5 ثواني
+            try {
+                if (jetHydrateSnapshot()) setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...');
+            } catch (e) { }
             const bar = document.getElementById('prime-loader-bar');
             const ts = Date.now();
             const preloaderSafety = setTimeout(() => { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); }, 2500);
@@ -1313,6 +1359,7 @@
                     if (Array.isArray(finRes.treasuryLogs)) treasuryLogs.splice(0, treasuryLogs.length, ...finRes.treasuryLogs.filter(l => l.text).map(l => ({ ...l, amount: parseFloat(l.amount) || 0 })));
                 }
 
+                if (connected) { try { jetSaveSnapshot(); } catch (e) { } }
                 if (connected) setSyncStatus('ok', `✅ متصل بشيتات JET (${ordersData.length} شحنة) ✓`);
                 else setSyncStatus('error', '❌ تعذر الجلب من شيتات JET');
             } catch (e) {
