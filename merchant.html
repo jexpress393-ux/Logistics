@@ -194,7 +194,7 @@
             #main-sidebar.mobile-open { transform: translateX(0); }
         }
 
-        .tab-pane { display: none; animation: fadeIn 0.18s ease-in-out; }
+        .tab-pane { display: none; }   /* (سرعة) شيلنا الأنيميشن: التبديل بقى فوري بدل ما يستنى 180ms */
         .tab-pane.active { display: block; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -1312,15 +1312,31 @@
                 ? remoteRes.orders.filter(o => o.awb && String(o.awb).trim() !== '').map(formatOrder)
                 : [...myOrders];
 
+            const beforeSnap = {};
+            allOrders.forEach(o => { if (o && o.awb) beforeSnap[String(o.awb).toUpperCase()] = JSON.stringify(o); });
+
             allOrders = mutatorFn(allOrders) || allOrders;
 
-            const saveRes = await fetch(JET_CLOUD_URLS.OPS_DB, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'SYNC_ORDERS', orders: allOrders })
-            }).then(r => r.json());
-
-            if (!saveRes || saveRes.status !== 'success') throw new Error('رفض الشيت الحفظ');
+            // (تعديل) بنبعت اللي اتغيّر بس - صف واحد لكل أوردر، مفيش إعادة كتابة للجدول كله
+            const patches = [];
+            allOrders.forEach(o => {
+                if (!o || !o.awb) return;
+                const key = String(o.awb).toUpperCase();
+                const before = beforeSnap[key];
+                if (!before) return; // أوردر جديد مش من مسؤولية التاجر
+                const oldObj = JSON.parse(before);
+                const fields = {};
+                Object.keys(o).forEach(k => { if (JSON.stringify(o[k]) !== JSON.stringify(oldObj[k])) fields[k] = o[k]; });
+                if (Object.keys(fields).length) patches.push({ awb: o.awb, fields });
+            });
+            if (patches.length) {
+                const saveRes = await fetch(JET_CLOUD_URLS.OPS_DB, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'BATCH_PATCH', patches })
+                }).then(r => r.json());
+                if (!saveRes || saveRes.status !== 'success') throw new Error('رفض الشيت الحفظ');
+            }
 
             myOrders = allOrders.filter(o => isSameMerchantStore(o.merchant, currentMerchant.store));
             renderAll();
@@ -2188,7 +2204,7 @@
             document.querySelectorAll('.mob-nav-btn').forEach(b => b.classList.remove('text-brand'));
             document.getElementById('mob-nav-' + tabId.replace('tab-', ''))?.classList.add('text-brand');
             toggleMobileSidebar(false, true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: 'auto' });   /* (سرعة) سكرول فوري بدل السلس */
             if (!skipHistory && !isHandlingPopState) history.pushState({ type: 'tab', tabId }, '', '#' + tabId);
         }
 
