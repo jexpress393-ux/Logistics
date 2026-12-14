@@ -906,6 +906,22 @@
             { code: 'ZN-06', name: 'محافظات الصعيد', sector: 'شمال ووسط الصعيد', fee: 85, comm: 30, remoteFee: 25, extraKg: 15, sla: '48 إلى 72 ساعة' }
         ];
         let myOrders = [];
+
+        // وضع التسوية اللي بيحدده الأدمن للتاجر: A = زي الحالي، B = الحالة تظهر والنقدية تستنى استلام الشركة، C = مفيش حاجة تظهر غير بعد استلام النقدية
+        function getMerchantSettlementMode() {
+            const cfg = (companyProfile && companyProfile.settlementModes) || {};
+            const byMerchant = cfg.byMerchant || {};
+            const code = String(currentMerchant.code || '').trim();
+            const store = String(currentMerchant.store || '').trim();
+            const chosen = byMerchant[code] || byMerchant[store] || cfg.defaultMode || 'A';
+            return ['A', 'B', 'C'].includes(chosen) ? chosen : 'A';
+        }
+        function applySettlementModeToOrders(list) {
+            const mode = getMerchantSettlementMode();
+            if (mode === 'C') return list.filter(o => o.settledCourier === true);
+            if (mode === 'B') return list.map(o => o.settledCourier === true ? o : Object.assign({}, o, { moneyPending: true }));
+            return list;
+        }
         let myWarehouse = [];
         let activeSinglePreviewAwb = '';
 
@@ -1153,6 +1169,7 @@
                     myOrders = opsRes.orders
                         .filter(o => o.awb && String(o.awb).trim() !== '' && isSameMerchantStore(o.merchant, currentMerchant.store))
                         .map(formatOrder);
+                    myOrders = applySettlementModeToOrders(myOrders);
                 }
 
                 setSyncStatus('ok', `✅ محدث من سحابة ${companyProfile.name} (${myOrders.length} شحنة) ✓`);
@@ -1254,6 +1271,7 @@
             let readyBalance = 0, unsettledPaid = 0, unsettledFees = 0, settledTotal = 0, pendingValue = 0;
 
             myOrders.forEach(o => {
+                if (o.moneyPending) return;
                 const fin = calcOrderFinancials(o);
                 if (finalizedStatuses.includes(o.status)) {
                     if (o.settledMerchant) settledTotal += Math.max(0, fin.netMerchant);
@@ -1301,15 +1319,16 @@
                 ? `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-bold">لا توجد شحنات في كشف الحساب حتى الآن</td></tr>`
                 : myOrders.map(o => {
                     const fin = calcOrderFinancials(o);
+                    const mp = o.moneyPending === true;
                     return `<tr class="${o.settledMerchant ? 'bg-slate-50 opacity-75' : ''}">
                         <td class="p-2 font-mono font-black text-brand">#${o.awb} ${getSourceBadgeHTML(o.source)}</td>
                         <td class="p-2 font-bold">${o.recipient}</td>
                         <td class="p-2">${o.gov}</td>
                         <td class="p-2">${o.prodPrice} ج.م</td>
                         <td class="p-2 text-rose-600 font-bold">${o.status === 'تم الإلغاء' ? 0 : fin.effectiveFee} ج.م</td>
-                        <td class="p-2 text-blue-700 font-bold">${o.paid} ج.م</td>
+                        <td class="p-2 text-blue-700 font-bold">${mp ? 'بانتظار استلام النقدية' : `${o.paid} ج.م`}</td>
                         <td class="p-2 font-bold">${o.status}</td>
-                        <td class="p-2 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${fin.netMerchant} ج.م</td>
+                        <td class="p-2 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${mp ? '—' : `${fin.netMerchant} ج.م`}</td>
                         <td class="p-2 font-bold">${o.settledMerchant ? '<span class="text-emerald-600">تم التوريد ✓</span>' : '<span class="text-amber-600">قيد التوريد</span>'}</td>
                     </tr>`;
                 }).join('');
@@ -1378,6 +1397,7 @@
             tbody.innerHTML = pageRows.map(o => {
                 const idx = myOrders.indexOf(o);
                 const fin = calcOrderFinancials(o);
+                const mp = o.moneyPending === true;
                 const itemAn = analyzeOrderItemsSmart(o.items);
                 const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' ? 'bg-rose-100 text-rose-800' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-800';
                 const canModify = o.status === 'جديد';
@@ -1398,8 +1418,8 @@
                     <td class="py-2.5 px-2.5 font-bold">${o.prodPrice} ج.م</td>
                     <td class="py-2.5 px-2.5 font-bold text-amber-700">${o.status === 'تم الإلغاء' ? 0 : fin.effectiveFee} ج.م ${o.showShipInv === false ? '<span class="text-[9px] px-1 bg-emerald-100 text-emerald-800 rounded">مجاني</span>' : ''}</td>
                     <td class="py-2.5 px-2.5 font-black text-slate-900">${fin.totalCod} ج.م</td>
-                    <td class="py-2.5 px-2.5 font-bold text-blue-700">${o.paid} ج.م</td>
-                    <td class="py-2.5 px-2.5 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${fin.netMerchant} ج.م</td>
+                    <td class="py-2.5 px-2.5 font-bold text-blue-700">${mp ? '<span class="text-[10px] font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">بانتظار استلام النقدية</span>' : `${o.paid} ج.م`}</td>
+                    <td class="py-2.5 px-2.5 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${mp ? '—' : `${fin.netMerchant} ج.م`}</td>
                     <td class="py-2.5 px-2.5"><button onclick="openHistoryModal(${idx})" class="text-[11px] text-slate-500 hover:text-brand underline">${o.createdAt || ''}</button></td>
                     <td class="py-2.5 px-2.5"><button onclick="openHistoryModal(${idx})" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">${o.actionAt || o.createdAt || ''}</button></td>
                     <td class="py-2.5 px-2.5"><span class="px-2.5 py-1 rounded-full text-[10px] font-black ${statusColor}">${o.status}</span></td>
