@@ -1244,8 +1244,37 @@
         // =========================================================================
         // جلب بيانات التاجر الحية + إعدادات الشركة (بما فيها رقم الواتساب) من 1_Core_DB
         // =========================================================================
+        // (ملاحظة 14 - سرعة) اعرض آخر نسخة محفوظة فورًا، وحدّثها من السحابة بعدها.
+        // نفس القراءة من الشيت بالظبط، بس الشاشة مش بتستنى الشبكة عشان تعرض.
+        const JET_SNAPSHOT_KEY = 'jet_snapshot_merchant_v1';
+        function jetSaveSnapshot() {
+            try {
+                const snap = { ts: Date.now(), data: { company: companyProfile, merchant: currentMerchant, zones: zonesData, warehouse: myWarehouse, orders: myOrders } };
+                const str = JSON.stringify(snap);
+                if (str && str.length < 1500000) localStorage.setItem(JET_SNAPSHOT_KEY, str);
+            } catch (e) { }
+        }
+        function jetHydrateSnapshot() {
+            let snap = null;
+            try { snap = JSON.parse(localStorage.getItem(JET_SNAPSHOT_KEY) || 'null'); } catch (e) { return false; }
+            if (!snap || !snap.data) return false;
+            try {
+
+                const d = snap.data;
+                if (d.company && typeof d.company === 'object') companyProfile = Object.assign({}, companyProfile, d.company);
+                if (d.merchant && typeof d.merchant === 'object') currentMerchant = Object.assign({}, currentMerchant, d.merchant);
+                if (Array.isArray(d.zones) && d.zones.length) zonesData = d.zones;
+                if (Array.isArray(d.warehouse)) myWarehouse = d.warehouse;
+                if (Array.isArray(d.orders) && d.orders.length) myOrders = d.orders;
+                if (!Array.isArray(d.orders) || d.orders.length === 0) return false;
+                renderAll();
+                return true;
+            } catch (e) { return false; }
+        }
+
         async function pullMerchantDataFromSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري تحديث شحناتك وحساباتك...');
+            try { if (jetHydrateSnapshot()) setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...'); } catch (e) { }
             const bar = document.getElementById('jet-loader-bar');
             const safetyTimer = setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 2400);
 
@@ -1304,6 +1333,7 @@
                 }
 
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success') {
+                    try { jetSaveSnapshot(); } catch (e) { }
                     setSyncStatus('ok', `✅ محدث من سحابة ${companyProfile.name} (${myOrders.length} شحنة) ✓`);
                 } else {
                     setSyncStatus('error', '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (شحناتك غير محدثة)');
