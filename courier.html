@@ -812,8 +812,34 @@
         // =========================================================================
         // سحب بيانات المندوب وشحناته من شيتات JET
         // =========================================================================
+        // (ملاحظة 14 - سرعة) اعرض آخر نسخة محفوظة فورًا، وحدّثها من السحابة بعدها.
+        // نفس القراءة من الشيت بالظبط، بس الشاشة مش بتستنى الشبكة عشان تعرض.
+        const JET_SNAPSHOT_KEY = 'jet_snapshot_courier_v1';
+        function jetSaveSnapshot() {
+            try {
+                const snap = { ts: Date.now(), data: { courier: currentCourier, orders: myOrders } };
+                const str = JSON.stringify(snap);
+                if (str && str.length < 1500000) localStorage.setItem(JET_SNAPSHOT_KEY, str);
+            } catch (e) { }
+        }
+        function jetHydrateSnapshot() {
+            let snap = null;
+            try { snap = JSON.parse(localStorage.getItem(JET_SNAPSHOT_KEY) || 'null'); } catch (e) { return false; }
+            if (!snap || !snap.data) return false;
+            try {
+
+                const d = snap.data;
+                if (d.courier && typeof d.courier === 'object') currentCourier = Object.assign({}, currentCourier, d.courier);
+                if (Array.isArray(d.orders) && d.orders.length) myOrders = d.orders;
+                if (!Array.isArray(d.orders) || d.orders.length === 0) return false;
+                renderAll();
+                return true;
+            } catch (e) { return false; }
+        }
+
         async function pullCourierDataFromSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري تحديث خط سيرك وعهدتك...');
+            try { if (jetHydrateSnapshot()) setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...'); } catch (e) { }
             const bar = document.getElementById('jet-loader-bar');
             const safetyTimer = setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 2400);
 
@@ -851,6 +877,7 @@
                 }
 
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success') {
+                    try { jetSaveSnapshot(); } catch (e) { }
                     setSyncStatus('ok', `✅ محدث من السحابة (${myOrders.length} شحنة) ✓`);
                 } else {
                     setSyncStatus('error', '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (شحناتك غير محدثة)');
