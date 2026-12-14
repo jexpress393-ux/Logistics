@@ -306,6 +306,8 @@
                         </div>
                         <div class="flex flex-wrap gap-2 w-full sm:w-auto">
                             <input id="filter-orders-search" oninput="renderAllOrdersTable()" type="text" placeholder="بحث بالبوليصة، العميل، التاجر..." class="flex-1 sm:w-52 px-3 py-1.5 text-xs border rounded-xl outline-none">
+                            <select id="filter-orders-merchant" onchange="renderAllOrdersTable()" title="فلتر التاجر" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold"></select>
+                            <select id="filter-orders-gov" onchange="renderAllOrdersTable()" title="فلتر المحافظة" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold"></select>
                             <select id="filter-orders-status" onchange="renderAllOrdersTable()" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold">
                                 <option value="ALL">كل الحالات</option>
                                 <option value="ACTIVE">جاري التوصيل / مؤجل</option>
@@ -886,13 +888,29 @@
             }).join('');
         }
 
+        function fillQuickFilterOptions(selectId, values, allLabel) {
+            const sel = document.getElementById(selectId);
+            if (!sel) return;
+            const current = sel.value || 'ALL';
+            const uniq = [...new Set(values.map(v => String(v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+            sel.innerHTML = `<option value="ALL">${allLabel}</option>` + uniq.map(v => `<option value="${v.replace(/"/g, '&quot;')}">${v}</option>`).join('');
+            sel.value = (current === 'ALL' || uniq.includes(current)) ? current : 'ALL';
+        }
+
         function renderAllOrdersTable() {
             const q = (document.getElementById('filter-orders-search')?.value || '').toLowerCase();
             const flt = document.getElementById('filter-orders-status')?.value || 'ALL';
 
+            fillQuickFilterOptions('filter-orders-merchant', myOrders.map(o => o.merchant), 'كل التجار');
+            fillQuickFilterOptions('filter-orders-gov', myOrders.map(o => o.gov), 'كل المحافظات');
+            const merchantFilter = document.getElementById('filter-orders-merchant')?.value || 'ALL';
+            const govFilter = document.getElementById('filter-orders-gov')?.value || 'ALL';
+
             const filtered = myOrders.filter(o => {
                 const matchText = String(o.awb).toLowerCase().includes(q) || String(o.recipient).toLowerCase().includes(q) || String(o.phone).includes(q) || String(o.merchant).toLowerCase().includes(q);
                 if (!matchText) return false;
+                if (merchantFilter !== 'ALL' && String(o.merchant || '').trim() !== merchantFilter) return false;
+                if (govFilter !== 'ALL' && String(o.gov || '').trim() !== govFilter) return false;
                 if (flt === 'ACTIVE') return !o.settledCourier && ['جديد', 'قيد التأكيد', 'جاهز للشحن', 'تم الشحن مع المندوب', 'مؤجل'].includes(o.status);
                 if (flt === 'DELIVERED') return String(o.status).includes('تم التسليم');
                 if (flt === 'RETURNED') return String(o.status).includes('مرتجع');
