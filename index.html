@@ -607,34 +607,42 @@ window.EMBEDDED_JET_BG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gH
             const userInp = document.getElementById('login-username').value;
             const passInp = String(document.getElementById('login-password').value || '').trim();
 
-            const account = findAccountByIdentifier(userInp);
-
-            if (!account || String(account.pass).trim() !== passInp) {
-                alertBox.className = "flex p-3.5 rounded-2xl text-xs font-extrabold items-center gap-2.5 bg-rose-50 text-rose-700 border border-rose-200 shake-error";
-                alertBox.innerHTML = `<i class="fa-solid fa-circle-exclamation text-base"></i><span>بيانات الدخول غير صحيحة، يرجى التأكد من اسم المستخدم وكلمة المرور.</span>`;
-                return;
-            }
-
-            // (إضافة أمان) تأكيد بيانات الدخول من السيرفر والحصول على توكن جلسة مؤقت.
-            // لو الخدمة مش متاحة أو رجّعت خطأ، بنكمل بنفس السلوك الحالي بالحرف.
-            let sessionAccount = account;
+            // (إضافة أمان) التحقق من بيانات الدخول على السيرفر أولًا، والتوكن هو أساس الجلسة.
+            // لو الخدمة نفسها مش متاحة (شبكة/انقطاع)، بنرجع للتحقق المحلي القديم زي ما هو.
+            const pageForRole = (r) => r === 'ADMIN' ? 'admin.html' : r === 'MERCHANT' ? 'merchant.html' : r === 'COURIER' ? 'courier.html' : r === 'PARTNER' ? 'partner.html' : 'index.html';
+            let sessionAccount = null;
             let sessionToken = '';
             try {
                 const authRes = await fetch(CLOUD_URLS.CORE_DB, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'LOGIN', user: account.user, pass: passInp })
+                    body: JSON.stringify({ action: 'LOGIN', user: userInp, pass: passInp })
                 }).then(r => r.json());
                 if (authRes && authRes.status === 'success' && authRes.token) {
+                    const base = findAccountByIdentifier(authRes.user) || findAccountByIdentifier(userInp) || {};
                     sessionToken = String(authRes.token);
-                    sessionAccount = Object.assign({}, account, {
-                        role: authRes.role || account.role,
-                        code: authRes.code || account.code,
-                        store: authRes.store || account.store || '',
-                        name: authRes.name || account.name
+                    sessionAccount = Object.assign({}, base, {
+                        user: authRes.user || base.user,
+                        role: authRes.role || base.role,
+                        code: authRes.code || base.code,
+                        store: authRes.store || base.store || '',
+                        name: authRes.name || base.name,
+                        targetPage: base.targetPage || pageForRole(authRes.role)
                     });
                 }
             } catch (e) { }
+
+            if (!sessionAccount) {
+                // احتياطي: التحقق المحلي القديم (يفيد لو الحساب موجود في بيانات محمّلة سابقًا)
+                const localAcc = findAccountByIdentifier(userInp);
+                if (localAcc && String(localAcc.pass).trim() === passInp) sessionAccount = localAcc;
+            }
+
+            if (!sessionAccount) {
+                alertBox.className = "flex p-3.5 rounded-2xl text-xs font-extrabold items-center gap-2.5 bg-rose-50 text-rose-700 border border-rose-200 shake-error";
+                alertBox.innerHTML = `<i class="fa-solid fa-circle-exclamation text-base"></i><span>بيانات الدخول غير صحيحة، يرجى التأكد من اسم المستخدم وكلمة المرور.</span>`;
+                return;
+            }
 
             localStorage.setItem('swift_active_session', JSON.stringify({
                 ...sessionAccount,
@@ -646,7 +654,7 @@ window.EMBEDDED_JET_BG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gH
             alertBox.innerHTML = `<i class="fa-solid fa-circle-check text-base text-emerald-600"></i><span>تم التحقق من الحساب بنجاح! جاري تحويلك الآن...</span>`;
 
             setTimeout(() => {
-                window.location.href = account.targetPage;
+                window.location.href = sessionAccount.targetPage;
             }, 300);
         }
 
