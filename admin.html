@@ -2602,13 +2602,36 @@
             document.getElementById('awb-free-ship-btn').innerText = (o.showShipInv !== false) ? 'تفعيل "شحن مجاني" في الفاتورة' : 'إظهار تفاصيل الشحن';
         }
         function toggleFreeShippingPromoOnAwb() { const o = ordersData[currentPreviewAwbIdx]; o.showShipInv = (o.showShipInv === false) ? true : false; renderSingleAwbPreview(); renderOrders(); pushToOpsDB(); }
-        function printElement(elemId) {
+        // تجهيز نسخة الطباعة: الشعار والصور لازم يظهروا في الورق زي الشاشة بالظبط
+        async function preparePrintCopyForPrinting(root) {
+            if (!root) return;
+            // (أ) معرفات SVG فريدة لنسخة الطباعة، عشان التدرجات ماترجعش لعنصر مخفي في الصفحة
+            root.querySelectorAll('svg').forEach((svg, i) => {
+                const suffix = '__print' + i;
+                const ids = Array.prototype.map.call(svg.querySelectorAll('[id]'), el => el.id);
+                ids.forEach(id => {
+                    svg.querySelectorAll('[id="' + id + '"]').forEach(el => { el.id = id + suffix; });
+                    svg.querySelectorAll('[fill="url(#' + id + ')"]').forEach(el => el.setAttribute('fill', 'url(#' + id + suffix + ')'));
+                    svg.querySelectorAll('[stroke="url(#' + id + ')"]').forEach(el => el.setAttribute('stroke', 'url(#' + id + suffix + ')'));
+                });
+            });
+            // (ب) استنى الصور تحمّل وتتفك قبل ما نطبع
+            const imgs = Array.prototype.slice.call(root.querySelectorAll('img'));
+            await Promise.all(imgs.map(img => {
+                if (img.decode) return img.decode().catch(() => {});
+                if (img.complete) return Promise.resolve();
+                return new Promise(res => { img.onload = img.onerror = () => res(); });
+            }));
+        }
+
+        async function printElement(elemId) {
             const sourceEl = document.getElementById(elemId); if (!sourceEl) return;
             const printRoot = document.getElementById('print-mount-root');
             const onePerPage = document.getElementById('one-invoice-per-page-cb')?.checked;
             printRoot.className = (elemId === 'bulk-printable-area' && onePerPage) ? 'page-break-each' : '';
             printRoot.innerHTML = sourceEl.innerHTML;
-            setTimeout(() => { window.print(); }, 120);
+            await Promise.all([preparePrintCopyForPrinting(document.getElementById('print-mount-root')), new Promise(res => setTimeout(res, 120))]);
+            window.print();
         }
 
         function openMerchantModal(editIdx = -1) {
