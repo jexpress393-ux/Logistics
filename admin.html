@@ -284,6 +284,9 @@
             <button onclick="openOrderModal()" class="px-2.5 sm:px-3 py-2 bg-brand hover-bg-brand text-white rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-plus-circle"></i><span>+ بوليصة</span>
             </button>
+            <button id="push-btn" onclick="jetEnablePush()" title="تفعيل إشعارات الهاتف" class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1 transition">
+                <i class="fa-solid fa-bell-concierge"></i><span class="hidden sm:inline">إشعارات الهاتف</span>
+            </button>
             <div class="relative" id="notif-wrap">
                 <button onclick="toggleNotifications(event)" title="الإشعارات" class="relative px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1 transition">
                     <i class="fa-regular fa-bell"></i>
@@ -2240,6 +2243,53 @@
             const m = document.getElementById('ship-menu');
             if (m) m.classList.add('hidden');
         });
+
+        // (ملاحظة 13) إشعارات الهاتف: Firebase Cloud Messaging - بيتحمّل بس لما المستخدم يضغط الزرار
+        const JET_FCM_CONFIG = {
+            "apiKey": "AIzaSyATipuyNaYVTYv1-KxduHwrfcUAfIAPZNA",
+            "authDomain": "jet-logistics-583be.firebaseapp.com",
+            "projectId": "jet-logistics-583be",
+            "storageBucket": "jet-logistics-583be.firebasestorage.app",
+            "messagingSenderId": "1072364430095",
+            "appId": "1:1072364430095:web:4caa5323a44c7ff239547a"
+};
+        const JET_FCM_VAPID = 'BK_-RhyQ92VDGh8HLGHRi8QPxWKqU3L57eTaVkuvKIF23i3SQjm-wpImjK6hvhnCMhn3xt6ncEnOR61TIQK62G0';
+        function jetLoadScriptOnce(src) {
+            return new Promise(function (resolve, reject) {
+                if (document.querySelector('script[data-jet-src="' + src + '"]')) return resolve();
+                const el = document.createElement('script');
+                el.src = src;
+                el.setAttribute('data-jet-src', src);
+                el.onload = function () { resolve(); };
+                el.onerror = function () { reject(new Error('تعذر تحميل مكتبة الإشعارات')); };
+                document.head.appendChild(el);
+            });
+        }
+        async function jetEnablePush() {
+            const btn = document.getElementById('push-btn');
+            try {
+                if (!('Notification' in window) || !('serviceWorker' in navigator)) { alert('المتصفح لا يدعم إشعارات الهاتف'); return; }
+                const perm = await Notification.requestPermission();
+                if (perm !== 'granted') { alert('الإشعارات مرفوضة. فعّلها من إعدادات المتصفح لهذا الموقع ثم حاول تاني.'); return; }
+                if (btn) btn.title = 'جاري التفعيل...';
+                await jetLoadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+                await jetLoadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+                if (!firebase.apps.length) firebase.initializeApp(JET_FCM_CONFIG);
+                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+                const pushToken = await firebase.messaging().getToken({ vapidKey: JET_FCM_VAPID, serviceWorkerRegistration: reg });
+                if (!pushToken) { alert('تعذر الحصول على توكن الإشعارات من Firebase'); return; }
+                const sess = JSON.parse(localStorage.getItem('swift_active_session') || '{}');
+                const res = await fetch(PRIME_CLOUD_URLS.CORE_DB, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'SUBSCRIBE_PUSH', token: sess.token || '', pushToken: pushToken, role: sess.role || '', code: sess.code || '', name: sess.name || '', store: sess.store || '', device: String(navigator.userAgent).slice(0, 80) })
+                }).then(function (r) { return r.json(); }).catch(function () { return null; });
+                if (btn) { btn.classList.remove('bg-slate-100', 'hover:bg-slate-200'); btn.classList.add('bg-emerald-50', 'text-emerald-700'); btn.title = 'إشعارات الهاتف مفعّلة على هذا الجهاز'; }
+                if (!res || res.status !== 'success') alert('الإشعارات اتفعّلت على الجهاز، لكن حفظها على السيرفر فشل. جرّب تاني.');
+            } catch (e) {
+                alert('تعذر تفعيل إشعارات الهاتف: ' + (e && e.message ? e.message : e));
+            }
+        }
 
         function renderOrders() {
             const search = (document.getElementById('filter-orders-search')?.value || '').toLowerCase();
