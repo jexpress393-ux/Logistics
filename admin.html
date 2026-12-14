@@ -350,6 +350,9 @@
                                 <option value="يدوي">إدخال يدوي فقط</option>
                             </select>
                             <select id="filter-orders-status" onchange="renderOrders()" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold"></select>
+                            <select id="filter-orders-courier" onchange="renderOrders()" title="فلتر المندوب" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold"></select>
+                            <select id="filter-orders-merchant" onchange="renderOrders()" title="فلتر التاجر" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold"></select>
+                            <select id="filter-orders-gov" onchange="renderOrders()" title="فلتر المحافظة" class="px-3 py-1.5 text-xs border rounded-xl bg-slate-50 font-bold"></select>
                             <button onclick="openOrderModal()" class="w-full sm:w-auto px-4 py-1.5 bg-brand text-white rounded-xl text-xs font-bold shadow">+ إضافة شحنة</button>
                         </div>
                     </div>
@@ -1854,14 +1857,33 @@
             renderWarehouse(); renderZones(); renderTreasuryAndKPIs(); renderPartners(); renderNDR(); renderExpenses();
         }
 
+        function fillQuickFilterOptions(selectId, values, allLabel) {
+            const sel = document.getElementById(selectId);
+            if (!sel) return;
+            const current = sel.value || 'ALL';
+            const uniq = [...new Set(values.map(v => String(v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+            sel.innerHTML = `<option value="ALL">${allLabel}</option>` + uniq.map(v => `<option value="${v.replace(/"/g, '&quot;')}">${v}</option>`).join('');
+            sel.value = (current === 'ALL' || uniq.includes(current)) ? current : 'ALL';
+        }
+
         function renderOrders() {
             const search = (document.getElementById('filter-orders-search')?.value || '').toLowerCase();
             const statusFilter = document.getElementById('filter-orders-status')?.value || 'ALL';
             const sourceFilter = document.getElementById('filter-orders-source')?.value || 'ALL';
 
+            fillQuickFilterOptions('filter-orders-courier', ordersData.map(o => o.courier), 'كل المناديب');
+            fillQuickFilterOptions('filter-orders-merchant', ordersData.map(o => o.merchant), 'كل التجار');
+            fillQuickFilterOptions('filter-orders-gov', ordersData.map(o => o.gov), 'كل المحافظات');
+            const courierFilter = document.getElementById('filter-orders-courier')?.value || 'ALL';
+            const merchantFilter = document.getElementById('filter-orders-merchant')?.value || 'ALL';
+            const govFilter = document.getElementById('filter-orders-gov')?.value || 'ALL';
+
             const filtered = ordersData.filter(o =>
                 (String(o.awb).toLowerCase().includes(search) || String(o.merchant).toLowerCase().includes(search) || String(o.recipient).toLowerCase().includes(search) || String(o.phone).includes(search) || String(o.gov).toLowerCase().includes(search)) &&
-                (statusFilter === 'ALL' || o.status === statusFilter) && (sourceFilter === 'ALL' || o.source === sourceFilter)
+                (statusFilter === 'ALL' || o.status === statusFilter) && (sourceFilter === 'ALL' || o.source === sourceFilter) &&
+                (courierFilter === 'ALL' || String(o.courier || '').trim() === courierFilter) &&
+                (merchantFilter === 'ALL' || String(o.merchant || '').trim() === merchantFilter) &&
+                (govFilter === 'ALL' || String(o.gov || '').trim() === govFilter)
             );
 
             document.getElementById('total-orders-header-count').innerText = ordersData.length;
