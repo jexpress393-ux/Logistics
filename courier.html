@@ -168,7 +168,7 @@
             #main-sidebar.mobile-open { transform: translateX(0); }
         }
 
-        .tab-pane { display: none; animation: fadeIn 0.18s ease-in-out; }
+        .tab-pane { display: none; }   /* (سرعة) شيلنا الأنيميشن: التبديل بقى فوري بدل ما يستنى 180ms */
         .tab-pane.active { display: block; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -1310,15 +1310,24 @@
             if (!Array.isArray(target.historyLog)) target.historyLog = [];
             target.historyLog.unshift({ action: `${newStatus} — المحصل: ${target.paid} ج.م${noteText ? ' | ' + noteText : ''}`, time: nowStr });
 
+            // (تعديل) تعديل صف الأوردر ده بس - مفيش إعادة كتابة للجدول، فمفيش أوردر تاني بيتمسح
+            const fields = {
+                status: target.status,
+                paid: target.paid,
+                actionAt: target.actionAt,
+                historyLog: target.historyLog
+            };
+            if (noteText !== undefined && noteText !== null && noteText.trim() !== '') fields.notes = target.notes;
+
             const saveRes = await fetch(JET_CLOUD_URLS.OPS_DB, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'SYNC_ORDERS', orders: allOrders })
+                body: JSON.stringify({ action: 'PATCH_ORDER', awb: target.awb, fields: fields })
             }).then(r => r.json());
 
             if (!saveRes || saveRes.status !== 'success') throw new Error('تعذر الحفظ في الشيت');
 
-            myOrders = allOrders.filter(o => isSameCourier(o.courier, currentCourier.name));
+            myOrders = myOrders.map(o => (String(o.awb).toUpperCase() === String(awb).toUpperCase()) ? target : o);
             renderAll();
             setSyncStatus('ok', `✅ تم تحديث #${awb} إلى (${newStatus}) ✓`);
         }
@@ -1506,7 +1515,7 @@
             document.querySelectorAll('.mob-nav-btn').forEach(b => b.classList.remove('text-brand'));
             document.getElementById('mob-nav-' + tabId.replace('tab-', ''))?.classList.add('text-brand');
             toggleMobileSidebar(false, true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: 'auto' });   /* (سرعة) سكرول فوري بدل السلس */
             if (!skipHistory && !isHandlingPopState) history.pushState({ type: 'tab', tabId }, '', '#' + tabId);
         }
 
