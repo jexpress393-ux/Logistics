@@ -138,14 +138,14 @@
         .hover-bg-brand:hover { background-color: var(--brand-hover) !important; }
         .text-brand { color: var(--brand-primary) !important; }
         .border-brand { border-color: var(--brand-primary) !important; }
-        .sidebar-custom { background-color: var(--sidebar-bg) !important; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+        .sidebar-custom { background-color: var(--sidebar-bg) !important; transition: none; }   /* (سرعة) القائمة بتفتح فورًا بدل 250ms */
         .courier-grad { background: linear-gradient(135deg, #0f172a 0%, #1e293b 52%, var(--brand-primary) 100%); }
 
         #jet-cloud-preloader {
             position: fixed; inset: 0; z-index: 99999;
             background: radial-gradient(circle at center, #1e293b 0%, #020617 100%);
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            transition: opacity 0.45s ease, visibility 0.45s ease;
+            transition: opacity 0.15s ease, visibility 0.15s ease;   /* (سرعة) الستارة بتختفي أسرع */
         }
         #jet-cloud-preloader.loaded { opacity: 0; visibility: hidden; pointer-events: none; }
         .loader-ring {
