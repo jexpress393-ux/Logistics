@@ -1,6 +1,44 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    <!-- ===== (إضافة أمان) إرفاق توكن الجلسة مع كل طلب للسحابة - لا يغيّر أي سلوك حالي ===== -->
+    <script>
+    (function () {
+        if (window.__jetAuthShim) return;
+        window.__jetAuthShim = true;
+        var KEYS = ['AKfycbwMkR3CxKnBge9G', 'AKfycbzX5ZNPOtNWCxvd', 'AKfycbzfXkrG5LJlMlCD'];
+        function jetSessionToken() {
+            try {
+                var s = JSON.parse(localStorage.getItem('swift_active_session') || 'null');
+                return (s && s.token) ? String(s.token) : '';
+            } catch (e) { return ''; }
+        }
+        window.jetSessionToken = jetSessionToken;
+        var origFetch = window.fetch;
+        if (typeof origFetch === 'function') {
+            window.fetch = function (input, init) {
+                try {
+                    var tok = jetSessionToken();
+                    var url = typeof input === 'string' ? input : ((input && input.url) || '');
+                    var isCloud = tok && KEYS.some(function (k) { return url.indexOf(k) !== -1; });
+                    if (isCloud) {
+                        var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                        if (method === 'POST') {
+                            if (init && typeof init.body === 'string' && init.body.charAt(0) === '{' && init.body.indexOf('"token"') === -1) {
+                                var obj = JSON.parse(init.body);
+                                obj.token = tok;
+                                init = Object.assign({}, init, { body: JSON.stringify(obj) });
+                            }
+                        } else if (url.indexOf('token=') === -1 && typeof input === 'string') {
+                            input = url + (url.indexOf('?') === -1 ? '?' : '&') + 'token=' + encodeURIComponent(tok);
+                        }
+                    }
+                } catch (e) { }
+                return origFetch.call(this, input, init);
+            };
+        }
+    })();
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JET Shipping & Logistics - بوابة المناديب وخط السير</title>
