@@ -196,7 +196,7 @@
             #main-sidebar.mobile-open { transform: translateX(0); }
         }
 
-        .tab-pane { display: none; animation: fadeIn 0.18s ease-in-out; }
+        .tab-pane { display: none; }   /* (سرعة) شيلنا الأنيميشن: التبديل بقى فوري بدل ما يستنى 180ms */
         .tab-pane.active { display: block; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -3023,7 +3023,7 @@
             const mobBtn = document.getElementById('mob-nav-' + tabId.replace('tab-', ''));
             if (mobBtn) mobBtn.classList.add('text-brand');
             toggleMobileSidebar(false, true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: 'auto' });   /* (سرعة) سكرول فوري بدل السلس */
             if (!skipHistory && !isHandlingPopState) history.pushState({ type: 'tab', tabId }, '', '#' + tabId);
         }
         function openModal(id) { const m = document.getElementById(id); if (!m) return; m.classList.remove('hidden'); m.classList.add('flex'); if (!isHandlingPopState) history.pushState({ type: 'modal', modalId: id }, '', '#' + id); }
