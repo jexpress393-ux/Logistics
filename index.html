@@ -419,6 +419,15 @@ window.EMBEDDED_JET_BG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gH
         }
 
         async function initCloudBootSequence() {
+            // استكمال الجلسة: لو فيه جلسة محفوظة نفتح صفحة صاحبها مباشرة بدل شاشة الدخول
+            // (الجلسة بتتمسح فقط عند الضغط على زر تسجيل الخروج)
+            try {
+                const savedSession = JSON.parse(localStorage.getItem('swift_active_session') || 'null');
+                if (savedSession && savedSession.targetPage) {
+                    window.location.replace(savedSession.targetPage);
+                    return;
+                }
+            } catch (e) {}
             const bar = document.getElementById('preloader-bar');
             const statusTxt = document.getElementById('preloader-status');
             applyBrandNameEverywhere(localStorage.getItem('jet_company_name') || 'JET');
