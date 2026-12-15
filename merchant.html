@@ -1222,6 +1222,11 @@
             return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
         }
 
+        // (سرعة) بصمة سريعة للشحنات المعروضة: بنستخدمها عشان التحديث اللي في الخلفية ميعيدش رسم الجدول لو مفيش حاجة اتغيرت
+        function jetOrdersSignature(list) {
+            try { return (Array.isArray(list) ? list : []).map(o => [o.awb, o.status, o.courier, (Number(o.paid) || 0), (Number(o.fee) || 0), (Number(o.prodPrice) || 0), o.recipient].join('|')).join(';'); } catch (e) { return ''; }
+        }
+
         function extractBaseProductName(offerTitle) {
             let s = String(offerTitle || '').trim();
             s = s.replace(/^(عرض|باكيدج|مجموعة|بكج)\s*(الـ?|ال)?\s*\d*\s*/i, '');
@@ -1392,7 +1397,10 @@
 
         async function pullMerchantDataFromSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري تحديث شحناتك وحساباتك...');
-            try { if (jetHydrateSnapshot()) setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...'); } catch (e) { }
+            // (سرعة) لو فيه نسخة محفوظة لنفس المستخدم: بنرسمها ونشيل الستارة فورًا، والتحديث بيكمل في الخلفية
+            let jetSigBefore = '';
+            try { if (jetHydrateSnapshot()) { setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...'); document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); } } catch (e) { }
+            jetSigBefore = jetOrdersSignature(myOrders);
             const bar = document.getElementById('jet-loader-bar');
             const safetyTimer = setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 2400);
 
@@ -1460,7 +1468,7 @@
                 setSyncStatus('error', '❌ تعذر التحديث من السحابة');
             }
 
-            renderAll();
+            if (jetOrdersSignature(myOrders) !== jetSigBefore || !document.getElementById('jet-cloud-preloader')?.classList.contains('loaded')) renderAll();
             clearTimeout(safetyTimer);
             if (bar) bar.style.width = '100%';
             setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 220);
