@@ -3142,5 +3142,86 @@
         window.jetEnhanceSelects = enhanceAll;
     })();
     </script>
+<!-- ===== قياس سرعة اللمس: آخر 10 لمسات، يظهر بالضغط 4 مرات على العنوان. لا يُخزَّن ولا يُرسَل أي شيء ===== -->
+    <script>
+/* On-device tap timer - measurement only. Nothing is stored or sent.
+   Shows the last 10 taps with the time the page spent handling them.
+   Show/hide: tap the page title (or the top bar) 4 times quickly. */
+(function () {
+  if (window.__jetTap && window.__jetTap.destroy) { window.__jetTap.destroy(); }
+  var buf = [];
+  var overlay = null;
+
+  function label(el) {
+    var t = (el.textContent || '')
+      .replace(/[\u200e\u200f]/g, '')
+      .replace(/[0-9]/g, '')                       // drop the counter badge
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!t) t = el.id || 'tap';
+    return t.length > 24 ? t.slice(0, 24) + '…' : t;
+  }
+
+  function render() {
+    if (!overlay) return;
+    overlay.textContent = '';
+    var head = document.createElement('div');
+    head.style.cssText = 'font-weight:700;margin-bottom:4px';
+    head.textContent = 'آخر ' + buf.length + ' لمسة';
+    overlay.appendChild(head);
+    buf.slice().reverse().forEach(function (r) {
+      var row = document.createElement('div');
+      row.textContent = r.label + '  —  ' + (r.handle + r.layout) + ' مللي';
+      overlay.appendChild(row);
+    });
+  }
+
+  function toggle() {
+    if (overlay) { overlay.remove(); overlay = null; return; }
+    overlay = document.createElement('div');
+    overlay.id = 'jet-tap-timing';
+    overlay.dir = 'rtl';
+    overlay.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;background:rgba(0,0,0,.85);' +
+      'color:#fff;font:12px/1.5 monospace;padding:8px 10px;border-radius:8px;max-width:70vw;pointer-events:none';
+    document.body.appendChild(overlay);
+    render();
+  }
+
+  var taps = [];
+  function onTap(e) {
+    // show/hide gesture: 4 quick taps on the title or the bare top bar
+    var hit = e.target.closest('h1') || (e.target.closest('header') && !e.target.closest('button,a') ? e.target : null);
+    if (hit) {
+      var now0 = Date.now();
+      taps = taps.filter(function (x) { return now0 - x < 1500; });
+      taps.push(now0);
+      if (taps.length >= 4) { taps = []; toggle(); return; }
+    }
+    var el = e.target.closest('[data-tab],button,.tab,.nav-btn,.jet-tab');
+    if (!el) return;
+    var t0 = performance.now();
+    setTimeout(function () {                       // runs after the page's own handler
+      var t1 = performance.now();
+      void document.body.offsetHeight;             // force layout so it is counted
+      var t2 = performance.now();
+      buf.push({ label: label(el), handle: Math.round(t1 - t0), layout: Math.round(t2 - t1) });
+      if (buf.length > 10) buf.shift();
+      render();
+    }, 0);
+  }
+  document.addEventListener('click', onTap, true);
+
+  window.__jetTap = {
+    show: toggle,
+    data: function () { return buf.slice(); },
+    clear: function () { buf = []; render(); },
+    destroy: function () {
+      document.removeEventListener('click', onTap, true);
+      if (overlay) { overlay.remove(); overlay = null; }
+      delete window.__jetTap;
+    }
+  };
+})();
+    </script>
 </body>
 </html>
