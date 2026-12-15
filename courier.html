@@ -894,23 +894,39 @@
         // (ملاحظة 14 - سرعة) اعرض آخر نسخة محفوظة فورًا، وحدّثها من السحابة بعدها.
         // نفس القراءة من الشيت بالظبط، بس الشاشة مش بتستنى الشبكة عشان تعرض.
         const JET_SNAPSHOT_KEY = 'jet_snapshot_courier_v1';
+        // (إصلاح) النسخة المحفوظة بقت لكل مندوب لوحده، وممنوع تتفتح لمن راكب على حساب غيره
+        function jetSnapshotKey() {
+            const who = (currentCourier && (currentCourier.user || currentCourier.id)) || '';
+            return who ? (JET_SNAPSHOT_KEY + '_' + String(who).trim().toLowerCase()) : '';
+        }
         function jetSaveSnapshot() {
             try {
-                const snap = { ts: Date.now(), data: { courier: currentCourier, orders: myOrders } };
+                const key = jetSnapshotKey();
+                if (!key) return;
+                const snap = { ts: Date.now(), user: String(currentCourier.user || ''), id: String(currentCourier.id || ''), data: { orders: myOrders } };
                 const str = JSON.stringify(snap);
-                if (str && str.length < 1500000) localStorage.setItem(JET_SNAPSHOT_KEY, str);
+                if (str && str.length < 1500000) localStorage.setItem(key, str);
             } catch (e) { }
         }
         function jetHydrateSnapshot() {
             let snap = null;
-            try { snap = JSON.parse(localStorage.getItem(JET_SNAPSHOT_KEY) || 'null'); } catch (e) { return false; }
+            try {
+                // النسخة القديمة كانت باسم الصفحة بس وممكن تكون فيها بيانات مندوب تاني - بتتشال
+                try { localStorage.removeItem(JET_SNAPSHOT_KEY); } catch (e0) { }
+                const key = jetSnapshotKey();
+                if (!key) return false;
+                snap = JSON.parse(localStorage.getItem(key) || 'null');
+            } catch (e) { return false; }
             if (!snap || !snap.data) return false;
             try {
-
+                // لو النسخة مش بتاعة نفس المندوب اللي داخل دلوقتي، منستخدمهاش خالص
+                const sameUser = String(snap.user || '').trim().toLowerCase() === String(currentCourier.user || '').trim().toLowerCase();
+                const sameId = String(snap.id || '').trim().toUpperCase() === String(currentCourier.id || '').trim().toUpperCase();
+                if (!sameUser && !sameId) return false;
+                // بيانات المندوب نفسه (الاسم/الكود/المنطقة/العمولة) مبتتاخدش من النسخة أبدًا
                 const d = snap.data;
-                if (d.courier && typeof d.courier === 'object') currentCourier = Object.assign({}, currentCourier, d.courier);
                 if (Array.isArray(d.orders) && d.orders.length) myOrders = d.orders;
-                if (!Array.isArray(d.orders) || d.orders.length === 0) return false;
+                if (!Array.isArray(myOrders) || myOrders.length === 0) return false;
                 renderAll();
                 return true;
             } catch (e) { return false; }
