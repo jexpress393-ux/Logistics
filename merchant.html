@@ -1416,7 +1416,7 @@
                         const matched = coreRes.merchants.find(m =>
                             isSameMerchantStore(m.store, currentMerchant.store) ||
                             (currentMerchant.user && String(m.user || '').trim().toLowerCase() === currentMerchant.user.toLowerCase()) ||
-                            String(m.code || '').trim() === currentMerchant.code
+                            (currentMerchant.code && currentMerchant.code !== 'MER-101' && String(m.code || '').trim() === currentMerchant.code)
                         );
                         if (matched) {
                             currentMerchant = {
