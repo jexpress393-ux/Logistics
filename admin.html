@@ -3167,8 +3167,13 @@
     overlay.textContent = '';
     var head = document.createElement('div');
     head.style.cssText = 'font-weight:700;margin-bottom:4px';
-    head.textContent = 'آخر ' + buf.length + ' لمسة';
+    head.textContent = buf.length ? 'آخر ' + buf.length + ' لمسة' : 'قياس سرعة اللمس';
     overlay.appendChild(head);
+    if (!buf.length) {
+      var hint = document.createElement('div');
+      hint.textContent = 'دوس على أي زرار عشان يتسجل';
+      overlay.appendChild(hint);
+    }
     buf.slice().reverse().forEach(function (r) {
       var row = document.createElement('div');
       row.textContent = r.label + '  —  ' + (r.handle + r.layout) + ' مللي';
@@ -3214,6 +3219,7 @@
   }
   document.addEventListener('click', onTap, true);
 
+  toggle();   // ظاهر من أول ما الصفحة تفتح - مفيش داعي تدور عليه
   window.__jetTap = {
     show: toggle,
     data: function () { return buf.slice(); },
