@@ -3142,11 +3142,11 @@
         window.jetEnhanceSelects = enhanceAll;
     })();
     </script>
-<!-- ===== قياس سرعة اللمس: آخر 10 لمسات، يظهر بالضغط 4 مرات على العنوان. لا يُخزَّن ولا يُرسَل أي شيء ===== -->
+<!-- ===== قياس سرعة اللمس: آخر 10 لمسات، يظهر بالضغط 4 مرات على العنوان أو شعار JET أو أي مكان فاضي. لا يُخزَّن ولا يُرسَل أي شيء ===== -->
     <script>
 /* On-device tap timer - measurement only. Nothing is stored or sent.
    Shows the last 10 taps with the time the page spent handling them.
-   Show/hide: tap the page title (or the top bar) 4 times quickly. */
+   Show/hide: 4 quick taps on the page title, the JET logo, or any empty area. */
 (function () {
   if (window.__jetTap && window.__jetTap.destroy) { window.__jetTap.destroy(); }
   var buf = [];
@@ -3188,16 +3188,19 @@
   }
 
   var taps = [];
+  // 4 quick taps open it: the page title, the JET logo, or any empty (non-button) spot
+  var LOGO = '#sidebar-logo-box, #sidebar-logo-box *, #company-name-display, #company-tagline-display, #preloader-logo-slot, img[alt="Logo"]';
   function onTap(e) {
-    // show/hide gesture: 4 quick taps on the title or the bare top bar
-    var hit = e.target.closest('h1') || (e.target.closest('header') && !e.target.closest('button,a') ? e.target : null);
-    if (hit) {
+    var t = e.target;
+    var explicit = t.closest(LOGO) || t.closest('h1');
+    var plain = !t.closest('button,a,input,select,textarea,label,[onclick],.nav-btn,.mob-nav-btn');
+    if (explicit || plain) {
       var now0 = Date.now();
       taps = taps.filter(function (x) { return now0 - x < 1500; });
       taps.push(now0);
-      if (taps.length >= 4) { taps = []; toggle(); return; }
+      if (taps.length >= 4) { taps = []; toggle(); e.stopPropagation(); e.preventDefault(); return; }
     }
-    var el = e.target.closest('[data-tab],button,.tab,.nav-btn,.jet-tab');
+    var el = t.closest('[data-tab],button,.tab,.nav-btn,.jet-tab');
     if (!el) return;
     var t0 = performance.now();
     setTimeout(function () {                       // runs after the page's own handler
