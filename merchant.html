@@ -1322,6 +1322,32 @@
 
             allOrders = mutatorFn(allOrders) || allOrders;
 
+            // (إصلاح) الشحنة الجديدة اللي التاجر بيسجلها بقت بتتكتب في الشيت فعلًا، والحذف كمان
+            const afterByKey = {};
+            allOrders.forEach(o => { if (o && o.awb) afterByKey[String(o.awb).toUpperCase()] = o; });
+            const addedOrders = allOrders.filter(o => o && o.awb && !beforeSnap[String(o.awb).toUpperCase()] && isSameMerchantStore(o.merchant, currentMerchant.store));
+            const removedOrders = Object.keys(beforeSnap)
+                .filter(k => !afterByKey[k])
+                .map(k => JSON.parse(beforeSnap[k]))
+                .filter(o => o && o.awb && isSameMerchantStore(o.merchant, currentMerchant.store) && String(o.status || '').trim() === 'جديد');
+
+            for (const ord of addedOrders) {
+                const addRes = await fetch(JET_CLOUD_URLS.OPS_DB, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'APPEND_ORDER', order: ord })
+                }).then(r => r.json()).catch(() => null);
+                if (!addRes || addRes.status !== 'success') throw new Error('تعذر تسجيل الشحنة الجديدة في الشيت');
+            }
+            for (const ord of removedOrders) {
+                const delRes = await fetch(JET_CLOUD_URLS.OPS_DB, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'DELETE_ORDER', awb: ord.awb })
+                }).then(r => r.json()).catch(() => null);
+                if (!delRes || delRes.status !== 'success') throw new Error('تعذر حذف الشحنة من الشيت');
+            }
+
             // (تعديل) بنبعت اللي اتغيّر بس - صف واحد لكل أوردر، مفيش إعادة كتابة للجدول كله
             const patches = [];
             allOrders.forEach(o => {
