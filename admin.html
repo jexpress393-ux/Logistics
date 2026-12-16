@@ -194,6 +194,8 @@
         @media (max-width: 1023px) {
             #main-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: 17.4rem !important; z-index: 60; transform: translateX(100%); }
             #main-sidebar.mobile-open { transform: translateX(0); }
+            /* مساحة تحت جدول الشحنات عشان أزرار التنقل بين الصفحات تبان فوق الشريط السفلي */
+            #tab-orders { padding-bottom: 78px; }
         }
 
         .tab-pane { display: none; }   /* (سرعة) شيلنا الأنيميشن: التبديل بقى فوري بدل ما يستنى 180ms */
