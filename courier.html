@@ -288,9 +288,12 @@
                     <span id="notif-badge" class="absolute -top-1 -left-1 min-w-[16px] h-4 px-1 rounded-full bg-brand text-white text-[9px] font-black flex items-center justify-center hidden">0</span>
                 </button>
                 <div id="notif-panel" class="hidden absolute left-0 mt-2 w-80 max-w-[90vw] bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden">
-                    <div class="p-3 border-b bg-slate-50 flex items-center justify-between">
+                    <div class="p-3 border-b bg-slate-50 flex items-center justify-between gap-2">
                         <span class="text-xs font-black text-slate-800"><i class="fa-solid fa-bell text-brand ml-1"></i> الإشعارات</span>
-                        <button onclick="closeNotifications()" class="text-slate-400 hover:text-rose-600 text-xs px-1"><i class="fa-solid fa-xmark"></i></button>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="clearAllNotifications()" class="text-[10px] font-black text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg px-2 py-1">مسح الكل</button>
+                            <button onclick="closeNotifications()" class="text-slate-400 hover:text-rose-600 text-xs px-1"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
                     </div>
                     <div id="notif-list" class="max-h-80 overflow-y-auto divide-y divide-slate-100"></div>
                 </div>
@@ -997,43 +1000,228 @@
         // عرض الشاشات والكروت والعهدة
         // =========================================================================
         // =========================================================================
-        // (8) جرس الإشعارات: شحنات المندوب نفسه فقط (تكليف، تغيير حالة، تحصيل، توريد عهدة)
+        // (8) جرس الإشعارات: بيقرأ من شيت الإشعارات على السيرفر (لكل حساب إشعاراته)
+        // ولو السيرفر مش متاح بنرجع نجمعها من الشحنات المحملة زي الأول
         // =========================================================================
         let notificationsOpen = false;
+        let notifServerList = [];
+        let notifServerMode = false;
+        let notifSwipe = { id: null, x0: 0, dx: 0, card: null, moved: false };
+
+        function notifSessionToken_() {
+            try {
+                const s = JSON.parse(localStorage.getItem('swift_active_session') || 'null');
+                return (s && s.token) ? s.token : '';
+            } catch (e) { return ''; }
+        }
+
+        async function notifCall_(payload) {
+            const token = notifSessionToken_();
+            if (!token) return null;
+            try {
+                const r = await fetch(JET_CLOUD_URLS.OPS_DB, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(Object.assign({ token: token }, payload || {}))
+                });
+                return await r.json();
+            } catch (e) { return null; }
+        }
+
+        // المجموعة الاحتياطية: نفس القديمة بالظبط، بتتستخدم لو السيرفر ما ردّش
         function buildNotifications() {
             const items = [];
-            (myOrders || []).forEach(o => {
+            const push = (o) => items.push(o);
+            const arrFallback = (typeof myOrders !== 'undefined' && myOrders) || (typeof ordersData !== 'undefined' && ordersData) || [];
+            arrFallback.forEach(o => {
                 const awb = String(o.awb || '').trim();
                 if (!awb) return;
-                if (o.createdAt) items.push({ icon: 'fa-box', cls: 'text-blue-600 bg-blue-50', title: 'شحنة على خط سيرك #' + awb, sub: (o.recipient || '') + ' — ' + (o.gov || ''), time: o.createdAt });
-                if (o.actionAt) items.push({ icon: 'fa-arrows-rotate', cls: 'text-amber-600 bg-amber-50', title: 'حالة #' + awb + ': ' + (o.status || ''), sub: o.recipient || '', time: o.actionAt });
-                if ((parseFloat(o.paid) || 0) > 0) items.push({ icon: 'fa-sack-dollar', cls: 'text-emerald-600 bg-emerald-50', title: 'تحصيل #' + awb, sub: (o.paid || 0) + ' ج.م', time: o.actionAt || o.createdAt || '' });
-                if (o.settledCourier) items.push({ icon: 'fa-hand-holding-dollar', cls: 'text-cyan-600 bg-cyan-50', title: 'تم تقفيل عهدة #' + awb, sub: 'تم التوريد للفرع ✓', time: o.actionAt || '' });
+                if (o.createdAt) push({ id: '', type: 'ORDER_NEW', target: awb, icon: 'fa-box', cls: 'text-blue-600 bg-blue-50', title: 'شحنة جديدة #' + awb, sub: (o.merchant || '') + ' — ' + (o.recipient || ''), time: o.createdAt });
+                if (o.actionAt) push({ id: '', type: 'STATUS', target: awb, icon: 'fa-arrows-rotate', cls: 'text-amber-600 bg-amber-50', title: 'تحديث حالة #' + awb + ' إلى ' + (o.status || ''), sub: o.merchant || '', time: o.actionAt });
+                if ((parseFloat(o.paid) || 0) > 0) push({ id: '', type: 'STATUS', target: awb, icon: 'fa-sack-dollar', cls: 'text-emerald-600 bg-emerald-50', title: 'تحصيل نقدية #' + awb, sub: (o.paid || 0) + ' ج.م — ' + (o.merchant || ''), time: o.actionAt || o.createdAt || '' });
+                if (o.settledMerchant) push({ id: '', type: 'PAYOUT_MERCHANT', target: o.merchant || '', icon: 'fa-money-bill-transfer', cls: 'text-purple-600 bg-purple-50', title: 'توريد مستحقات تاجر #' + awb, sub: o.merchant || '', time: o.actionAt || '' });
+                if (o.settledCourier) push({ id: '', type: 'ASSIGN', target: awb, icon: 'fa-hand-holding-dollar', cls: 'text-cyan-600 bg-cyan-50', title: 'استلام نقدية من المندوب #' + awb, sub: o.courier || '', time: o.actionAt || '' });
+            });
+            (typeof treasuryLogs !== 'undefined' ? treasuryLogs : []).forEach(l => {
+                if (!l || !l.text) return;
+                push({ id: '', type: 'PAYOUT_PARTNER', target: '', icon: 'fa-money-bill-wave', cls: 'text-rose-600 bg-rose-50', title: l.text, sub: (l.amount || 0) + ' ج.م', time: l.time || '' });
             });
             return items.slice(-60).reverse();
+        }
+
+        const NOTIF_ICON_ = {
+            ORDER_NEW: ['fa-box', 'text-blue-600 bg-blue-50'],
+            STATUS: ['fa-arrows-rotate', 'text-amber-600 bg-amber-50'],
+            ASSIGN: ['fa-truck-fast', 'text-cyan-600 bg-cyan-50'],
+            PAYOUT_MERCHANT: ['fa-money-bill-transfer', 'text-purple-600 bg-purple-50'],
+            PAYOUT_PARTNER: ['fa-money-bill-wave', 'text-rose-600 bg-rose-50'],
+            DELETE: ['fa-trash-can', 'text-slate-600 bg-slate-100']
+        };
+
+        function notifTimeText_(t) {
+            const s = String(t || '');
+            if (!s) return '';
+            const d = new Date(s);
+            if (isNaN(d.getTime())) return s;
+            const pad = (n) => (n < 10 ? '0' + n : '' + n);
+            return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' - ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        }
+
+        async function refreshNotifications() {
+            const res = await notifCall_({ action: 'NOTIF_LIST' });
+            if (res && res.status === 'success' && Array.isArray(res.notifications)) {
+                notifServerMode = true;
+                notifServerList = res.notifications;
+            } else {
+                notifServerMode = false;
+                notifServerList = buildNotifications();
+            }
+            renderNotifications();
         }
 
         function renderNotifications() {
             const list = document.getElementById('notif-list');
             const badge = document.getElementById('notif-badge');
             if (!list || !badge) return;
-            const items = buildNotifications();
+            const items = notifServerList || [];
             badge.innerText = items.length > 99 ? '99+' : items.length;
             badge.classList.toggle('hidden', items.length === 0);
-            list.innerHTML = items.length === 0
-                ? '<div class="p-6 text-center text-slate-400 font-bold text-xs">لا توجد إشعارات حتى الآن</div>'
-                : items.map(n => '<div class="p-2.5 flex items-start gap-2 hover:bg-slate-50">' +
-                    '<span class="w-7 h-7 rounded-lg ' + n.cls + ' flex items-center justify-center flex-shrink-0"><i class="fa-solid ' + n.icon + ' text-[11px]"></i></span>' +
-                    '<div class="min-w-0 flex-1"><div class="text-[11px] font-black text-slate-800 truncate">' + n.title + '</div>' +
-                    '<div class="text-[10px] font-bold text-slate-500 truncate">' + n.sub + '</div>' +
-                    '<div class="text-[9px] font-bold text-slate-400 mt-0.5">' + n.time + '</div></div></div>').join('');
+            if (items.length === 0) {
+                list.innerHTML = '<div class="p-6 text-center text-slate-400 font-bold text-xs">لا توجد إشعارات حتى الآن</div>';
+                return;
+            }
+            list.innerHTML = items.map(n => {
+                const ic = NOTIF_ICON_[n.type] || ['fa-bell', 'text-slate-600 bg-slate-100'];
+                const id = String(n.id || '');
+                return '<div class="notif-row relative overflow-hidden" data-id="' + id + '">' +
+                    '<button type="button" class="notif-x notif-x-left absolute inset-y-0 left-0 w-12 bg-rose-600 text-white text-sm font-black" data-act="del">X</button>' +
+                    '<button type="button" class="notif-x notif-x-right absolute inset-y-0 right-0 w-12 bg-rose-600 text-white text-sm font-black" data-act="del">X</button>' +
+                    '<div class="notif-card relative bg-white p-2.5 flex items-start gap-2 hover:bg-slate-50" data-act="open">' +
+                    '<span class="w-7 h-7 rounded-lg ' + ic[1] + ' flex items-center justify-center flex-shrink-0"><i class="fa-solid ' + ic[0] + ' text-[11px]"></i></span>' +
+                    '<div class="min-w-0 flex-1"><div class="text-[11px] font-black text-slate-800 truncate">' + (n.title || '') + '</div>' +
+                    '<div class="text-[10px] font-bold text-slate-500 truncate">' + (n.sub || n.body || '') + '</div>' +
+                    '<div class="text-[9px] font-bold text-slate-400 mt-0.5">' + notifTimeText_(n.time) + '</div></div></div></div>';
+            }).join('');
         }
+
+        function notifFind_(el) {
+            const row = el.closest ? el.closest('.notif-row') : null;
+            if (!row) return null;
+            const id = row.getAttribute('data-id') || '';
+            const card = row.querySelector('.notif-card');
+            return { row: row, id: id, card: card };
+        }
+
+        function notifOpen_(id) {
+            const n = (notifServerList || []).find(x => String(x.id || '') === String(id));
+            if (!n) return;
+            closeNotifications();
+            const type = String(n.type || '');
+            const target = String(n.target || '');
+            if (type === 'PAYOUT_PARTNER') { if (typeof openWithdrawRequestModal === 'function') openWithdrawRequestModal(); return; }
+            if (type === 'PAYOUT_MERCHANT') {
+                if (typeof openMerchantSheetModal === 'function') { openMerchantSheetModal(target); return; }
+                if (typeof openPayoutModal === 'function') { openPayoutModal(); return; }
+                return;
+            }
+            if (!target) return;
+            const arr = (typeof myOrders !== 'undefined' && myOrders) || (typeof ordersData !== 'undefined' && ordersData) || [];
+            const idx = arr.findIndex(o => String(o.awb || '').trim().toUpperCase() === target.trim().toUpperCase());
+            if (idx < 0) return;
+            if (typeof openCustomerModal === 'function') { openCustomerModal(idx); return; }
+            if (typeof openItemDetailsModal === 'function') { openItemDetailsModal(arr[idx].awb); return; }
+            if (typeof openOrderModal === 'function') { openOrderModal(idx); return; }
+        }
+
+        async function deleteNotification(id) {
+            if (id) await notifCall_({ action: 'NOTIF_DELETE', id: id });
+            notifServerList = (notifServerList || []).filter(n => String(n.id || '') !== String(id));
+            renderNotifications();
+        }
+
+        async function clearAllNotifications() {
+            if ((notifServerList || []).length === 0) return;
+            if (!confirm('مسح كل الإشعارات؟')) return;
+            if (notifServerMode) await notifCall_({ action: 'NOTIF_CLEAR' });
+            notifServerList = [];
+            renderNotifications();
+            closeNotifications();
+        }
+
+        // سحب الإشعار يمين أو شمال يظهر زرار X، والضغط عليه يحذف الإشعار ده بس
+        function notifSwipeStart(e, card) {
+            const t = e.touches ? e.touches[0] : e;
+            notifSwipe.x0 = t.clientX; notifSwipe.dx = 0; notifSwipe.card = card; notifSwipe.moved = false;
+            card.style.transition = 'none';
+        }
+        function notifSwipeMove(e, card) {
+            if (notifSwipe.card !== card) return;
+            const t = e.touches ? e.touches[0] : e;
+            let dx = t.clientX - notifSwipe.x0;
+            if (Math.abs(dx) < 6) return;
+            notifSwipe.moved = true;
+            dx = Math.max(-72, Math.min(72, dx));
+            notifSwipe.dx = dx;
+            card.style.transform = 'translateX(' + dx + 'px)';
+        }
+        function notifSwipeEnd(card) {
+            if (notifSwipe.card !== card) return;
+            const dx = notifSwipe.dx || 0;
+            card.style.transition = 'transform 0.16s ease';
+            card.style.transform = Math.abs(dx) >= 40 ? 'translateX(' + (dx > 0 ? 60 : -60) + 'px)' : 'translateX(0px)';
+            notifSwipe.card = null;
+        }
+
+        document.addEventListener('pointerdown', function (e) {
+            const card = e.target.closest && e.target.closest('.notif-card');
+            if (card) notifSwipeStart(e, card);
+        }, true);
+        document.addEventListener('pointermove', function (e) {
+            if (notifSwipe.card) notifSwipeMove(e, notifSwipe.card);
+        }, true);
+        document.addEventListener('pointerup', function (e) {
+            const card = e.target.closest && e.target.closest('.notif-card');
+            if (notifSwipe.card) notifSwipeEnd(notifSwipe.card);
+            else if (card) notifSwipeEnd(card);
+        }, true);
+        document.addEventListener('touchstart', function (e) {
+            const card = e.target.closest && e.target.closest('.notif-card');
+            if (card) notifSwipeStart(e, card);
+        }, { passive: true, capture: true });
+        document.addEventListener('touchmove', function (e) {
+            if (notifSwipe.card) notifSwipeMove(e, notifSwipe.card);
+        }, { passive: true, capture: true });
+        document.addEventListener('touchend', function (e) {
+            if (notifSwipe.card) notifSwipeEnd(notifSwipe.card);
+        }, { passive: true, capture: true });
+
+        document.addEventListener('click', function (e) {
+            const xBtn = e.target.closest && e.target.closest('.notif-x');
+            if (xBtn) {
+                e.stopPropagation();
+                const f = notifFind_(xBtn);
+                if (f) deleteNotification(f.id);
+                return;
+            }
+            const card = e.target.closest && e.target.closest('.notif-card');
+            if (card) {
+                if (notifSwipe.moved) { notifSwipe.moved = false; return; }
+                const f = notifFind_(card);
+                if (f && f.card && f.card.style.transform && f.card.style.transform !== 'translateX(0px)') {
+                    f.card.style.transition = 'transform 0.16s ease';
+                    f.card.style.transform = 'translateX(0px)';
+                    return;
+                }
+                if (f) notifOpen_(f.id);
+            }
+        }, true);
+
         function toggleNotifications(e) {
             if (e) e.stopPropagation();
             const panel = document.getElementById('notif-panel');
             if (!panel) return;
             notificationsOpen = !notificationsOpen;
-            if (notificationsOpen) renderNotifications();
+            if (notificationsOpen) { renderNotifications(); refreshNotifications(); }
             panel.classList.toggle('hidden', !notificationsOpen);
         }
         function closeNotifications() {
