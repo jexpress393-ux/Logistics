@@ -2227,7 +2227,10 @@
             const token = notifSessionToken_();
             if (!token) return null;
             try {
-                const r = await fetch(JET_CLOUD_URLS.OPS_DB, {
+                const opsUrl = (typeof PRIME_CLOUD_URLS !== 'undefined' && PRIME_CLOUD_URLS.OPS_DB)
+                    || (typeof JET_CLOUD_URLS !== 'undefined' && JET_CLOUD_URLS.OPS_DB) || '';
+                if (!opsUrl) return null;
+                const r = await fetch(opsUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(Object.assign({ token: token }, payload || {}))
