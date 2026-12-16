@@ -2084,7 +2084,8 @@
             document.getElementById('ms-merchant-info').innerText = `التاجر: ${m.store} (#${m.code}) | هاتف: ${m.phone}`;
             document.getElementById('ms-date').innerText = getFormattedNow();
             // الأوردرات اللي تم توريدها خلاص مابقتش تظهر في قائمة التحصيل (السجلات نفسها بتفضل في الشيت)
-            const msOutstanding = ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant);
+            // فاتورة التوريد بتحسب الحالات الأربعة بس (زي رصيد التاجر بالظبط): تم التسليم، تسليم جزئي، مرتجع (دفع/لم يدفع)
+            const msOutstanding = ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن'].includes(o.status));
             document.getElementById('ms-orders-tbody').innerHTML = (msOutstanding.length === 0 ? [{ __empty: true }] : msOutstanding).map(o => {
                 if (o.__empty) return `<tr><td colspan="11" class="p-6 text-center text-emerald-700 font-bold bg-emerald-50/40">لا توجد أوردرات مستحقة على هذا التاجر — كل الأوردرات تم توريدها ✓</td></tr>`;
                 const realIdx = ordersData.indexOf(o), fin = calcOrderFinancials(o);
@@ -2096,7 +2097,7 @@
         function recalcMerchantSheetSummary() {
             const cbs = document.querySelectorAll('.ms-order-cb:checked');
             let totalPaid = 0, totalFees = 0, returnsCount = 0, netDue = 0;
-            cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)], fin = calcOrderFinancials(o); totalPaid += parseFloat(o.paid) || 0; totalFees += fin.effectiveFee; if (String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء') returnsCount++; netDue += fin.netMerchant; });
+            cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)], fin = calcOrderFinancials(o); totalPaid += parseFloat(o.paid) || 0; totalFees += fin.effectiveFee; if (String(o.status).includes('مرتجع')) returnsCount++; netDue += fin.netMerchant; });
             document.getElementById('ms-count').innerText = cbs.length;
             document.getElementById('ms-total-paid').innerText = totalPaid.toLocaleString() + ' ج.م';
             document.getElementById('ms-total-fees').innerText = totalFees.toLocaleString() + ' ج.م';
