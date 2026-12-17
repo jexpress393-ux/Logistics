@@ -2683,7 +2683,7 @@
                 qr.addData(code);
                 qr.make();
                 return '<div style="width:116px;height:116px;margin:4px auto 0;line-height:0;">' +
-                    qr.createSvgTag({ cellSize: 4, margin: 4 }) + '</div>';
+                    qr.createSvgTag({ cellSize: 4, margin: 16 }) + '</div>';
             } catch (e) { return ''; }
         }
 
