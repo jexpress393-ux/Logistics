@@ -1637,7 +1637,7 @@
             if (typeof Html5Qrcode === 'undefined') return alert('جاري تحميل محرك الكاميرا...');
             if (html5QrScanner) return;
             html5QrScanner = new Html5Qrcode("qr-reader-mount");
-            html5QrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 120 } }, async (decodedText) => {
+            html5QrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, async (decodedText) => {
                 const clean = String(decodedText || '').replace(/\*/g, '').replace(/#/g, '').trim();
                 if (clean) {
                     await closeCameraScannerModal();

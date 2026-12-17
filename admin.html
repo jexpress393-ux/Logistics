@@ -116,6 +116,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script src="qr-gen.js" type="text/javascript"></script>
     <style>
         :root { --brand-primary: #c8102e; --brand-hover: #9e0b22; --brand-light: #fef2f2; --sidebar-bg: #0f172a; }
         html, body {
@@ -2673,6 +2674,19 @@
             updateSelectedOrdersCount();
         }
 
+        // QR حقيقي لرقم البوليصة على الفاتورة (SVG داخلي عشان يطلع في الطباعة)
+        function buildAwbQrMarkup(awb) {
+            const code = String(awb || '').trim();
+            if (!code || typeof qrcode !== 'function') return '';
+            try {
+                const qr = qrcode(0, 'M');
+                qr.addData(code);
+                qr.make();
+                return '<div style="width:116px;height:116px;margin:4px auto 0;line-height:0;">' +
+                    qr.createSvgTag({ cellSize: 4, margin: 4 }) + '</div>';
+            } catch (e) { return ''; }
+        }
+
         function buildSingleInvoiceHTML(o) {
             const fin = calcOrderFinancials(o), showDetails = (o.showShipInv !== false), itemAnalysis = analyzeOrderItemsSmart(o.items);
             return `
@@ -2693,7 +2707,7 @@
                     <div class="bg-slate-900 text-white p-2 flex justify-between items-center"><span class="font-bold">الإجمالي النهائي المطلوب:</span><strong class="text-base font-black text-amber-400">${fin.totalCod} ج.م</strong></div>
                 </div>
                 <div class="text-center pt-1 border-t">
-                    <i class="fa-solid fa-barcode text-4xl tracking-widest"></i>
+                    ${buildAwbQrMarkup(o.awb)}
                     <div class="font-mono text-[10px] font-bold">*${o.awb}*</div>
                     <div class="text-[9px] text-slate-500 mt-1">${companyProfile.invoiceFooter || ''} ${companyProfile.phone ? '| ' + companyProfile.phone : ''}</div>
                 </div>
@@ -3073,7 +3087,7 @@
             if (typeof Html5Qrcode === 'undefined') return alert('جاري تحميل محرك الكاميرا...');
             if (html5QrScanner) return;
             html5QrScanner = new Html5Qrcode("qr-reader-mount");
-            html5QrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 120 } }, (decodedText) => {
+            html5QrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, (decodedText) => {
                 const cleanCode = String(decodedText || '').replace(/\*/g, '').replace(/#/g, '').trim();
                 if (cleanCode && !camScannedList.includes(cleanCode)) { camScannedList.push(cleanCode); renderCamScannedList(); }
             }, () => {}).catch(() => { alert('تعذر فتح الكاميرا'); html5QrScanner = null; });
