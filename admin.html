@@ -1370,12 +1370,28 @@
 
                 if (opsRes && opsRes.status === 'success' && Array.isArray(opsRes.orders)) {
                     connected = true;
+                    // ما نسحبش فوق حفظ لسه شغال، وما نضيّعش أي صف فيه تعديل لسه ما اتحفظش
+                    await jetOpsWaitIdle();
                     const cleanOrders = opsRes.orders.filter(o => o.awb && String(o.awb).trim() !== '').map(formatRawSheetOrder);
+                    const baseNow = jetOrderBaseline || {};
+                    const dirtyRows = [];
+                    ordersData.forEach(o => {
+                        if (!o || !o.awb) return;
+                        const k = String(o.awb).toUpperCase();
+                        if (!baseNow[k] || baseNow[k] !== JSON.stringify(o)) dirtyRows.push(o);
+                    });
+                    const pulledSnapshot = jetSnapshotOrders(cleanOrders);
                     ordersData.splice(0, ordersData.length, ...cleanOrders);
+                    dirtyRows.forEach(d => {
+                        const k = String(d.awb).toUpperCase();
+                        const at = ordersData.findIndex(o => String(o.awb).toUpperCase() === k);
+                        if (at >= 0) ordersData[at] = d; else ordersData.unshift(d);
+                    });
+                    jetOrderBaseline = pulledSnapshot;
                 }
 
                 isInitialCloudLoaded = true;
-                jetOrderBaseline = jetSnapshotOrders(ordersData);
+                if (!jetOrderBaseline) jetOrderBaseline = jetSnapshotOrders(ordersData);
 
                 if (finRes && finRes.status === 'success') {
                     connected = true;
@@ -1455,9 +1471,52 @@
             return fields;
         }
 
-        async function pushToOpsDB(deletedAwbsList = []) {
+        // ===== (تسلسل الحفظ) طلب واحد بس في المرة، وأي تعديل أثناء الحفظ بيتحفظ بعده =====
+        let jetOpsPushRunning = false;
+        let jetOpsPushAgain = false;
+        let jetOpsPendingDeletes = [];
+        let jetOpsWaiters = [];
+        function jetOpsWaitIdle() {
+            if (!jetOpsPushRunning) return Promise.resolve();
+            return new Promise(res => jetOpsWaiters.push(res));
+        }
+        function pushToOpsDB(deletedAwbsList = []) {
+            if (deletedAwbsList && deletedAwbsList.length) jetOpsPendingDeletes = jetOpsPendingDeletes.concat(deletedAwbsList);
+            if (jetOpsPushRunning) { jetOpsPushAgain = true; return jetOpsWaitIdle(); }
+            jetOpsPushRunning = true;
+            const deletesNow = jetOpsPendingDeletes; jetOpsPendingDeletes = [];
+            return jetRunOpsPushOnce(deletesNow).finally(() => {
+                jetOpsPushRunning = false;
+                const waiters = jetOpsWaiters; jetOpsWaiters = [];
+                waiters.forEach(fn => fn());
+                if (jetOpsPushAgain) { jetOpsPushAgain = false; setTimeout(() => { pushToOpsDB([]); }, 0); }
+            });
+        }
+
+        // تحديث صف واحد في الجدول بعد الحفظ، من غير أي إعادة رسم لباقي الصفحة
+        function jetPatchOrderRow(awb) {
+            try {
+                const key = String(awb || '').trim().toUpperCase();
+                if (!key) return;
+                const tbody = document.getElementById('orders-tbody');
+                if (!tbody) return;
+                const idx = ordersData.findIndex(o => String(o.awb || '').trim().toUpperCase() === key);
+                if (idx < 0) return;
+                const cb = tbody.querySelector('input.order-row-cb[data-idx="' + idx + '"]');
+                const tr = cb ? cb.closest('tr') : null;
+                if (!tr) return;
+                if (tr.contains(document.activeElement)) return;   // لو بيكتب في الصف ده، مانلمسوش
+                const holder = document.createElement('tbody');
+                holder.innerHTML = buildOrderRowHTML(ordersData[idx], idx).trim();
+                const fresh = holder.firstElementChild;
+                if (fresh) tr.replaceWith(fresh);
+            } catch (e) { }
+        }
+
+        async function jetRunOpsPushOnce(deletedAwbsList = []) {
             if (!isInitialCloudLoaded) return;
             setSyncStatus('saving', '⏳ جاري حفظ الشحنات في شيت التشغيل (Ops_DB)...');
+            const changedAwbs = [];
             try {
                 const remoteCheck = await fetch(`${PRIME_CLOUD_URLS.OPS_DB}?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
                 if (remoteCheck && remoteCheck.status === 'success' && Array.isArray(remoteCheck.orders)) {
@@ -1489,6 +1548,10 @@
                 Object.keys(base).forEach(k => { if (!current[k]) deletes.push(k); });
                 (deletedAwbsList || []).forEach(a => { if (a) deletes.push(String(a).toUpperCase()); });
 
+                // (المهم) صورة اللي بنبعته بالفعل، بناخدها قبل الشبكة.
+                // أي تعديل يحصل بعد كده مش هيتحسب محفوظ، فهيتبعت في الدورة اللي بعدها
+                const sentSnapshot = jetSnapshotOrders(ordersData);
+
                 if (patches.length) {
                     const res = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
                         method: 'POST',
@@ -1497,6 +1560,8 @@
                     });
                     const result = await res.json();
                     if (!result || result.status !== 'success') throw new Error(result?.message || 'رفض الشيت عملية الحفظ');
+                    (result.notFound || []).forEach(awb => { delete sentSnapshot[String(awb).toUpperCase()]; });
+                    patches.forEach(p => changedAwbs.push(p.awb));
                 }
                 for (const ord of newOnes) {
                     const r = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
@@ -1505,6 +1570,7 @@
                         body: JSON.stringify({ action: 'APPEND_ORDER', order: ord })
                     }).then(x => x.json()).catch(() => null);
                     if (!r || r.status !== 'success') throw new Error('تعذر إضافة البوليصة الجديدة');
+                    changedAwbs.push(ord.awb);
                 }
                 for (const awb of Array.from(new Set(deletes))) {
                     await fetch(PRIME_CLOUD_URLS.OPS_DB, {
@@ -1512,8 +1578,9 @@
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify({ action: 'DELETE_ORDER', awb })
                     }).then(x => x.json()).catch(() => null);
+                    delete sentSnapshot[String(awb).toUpperCase()];
                 }
-                jetOrderBaseline = jetSnapshotOrders(ordersData);
+                jetOrderBaseline = sentSnapshot;
 
                 fetch(PRIME_CLOUD_URLS.CORE_DB, {
                     method: 'POST',
@@ -1521,7 +1588,8 @@
                     body: JSON.stringify({ action: 'UPDATE_WAREHOUSE', warehouse: warehouseData })
                 }).catch(() => {});
 
-                renderAll();
+                // (تحديث موضعي) الصفوف اللي اتغيرت بس - مفيش إعادة رسم للجدول
+                Array.from(new Set(changedAwbs)).forEach(a => { try { jetPatchOrderRow(a); } catch (e) { } });
                 setSyncStatus('ok', `✅ تم حفظ الشحنات في شيت JET (${ordersData.length} شحنة) ✓`);
             } catch (e) {
                 setSyncStatus('error', '❌ فشل الحفظ في شيت الشحنات!');
@@ -2601,6 +2669,34 @@
         }
         window.addEventListener('load', function () { setTimeout(jetAutoPush_, 700); jetWatchPushPermission_(); });
 
+        function buildOrderRowHTML(o, realIdx) {
+
+                const fin = calcOrderFinancials(o), itemAnalysis = analyzeOrderItemsSmart(o.items);
+                const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' ? 'bg-rose-100 text-rose-800 border-rose-300' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-blue-50 text-blue-800 border-blue-200';
+                const courierOptions = [`<option value="بدون مندوب" ${o.courier === 'بدون مندوب' ? 'selected' : ''}>-- بدون مندوب --</option>`].concat(couriersData.map(c => `<option value="${c.name}" ${c.name === o.courier ? 'selected' : ''}>${c.name}</option>`)).join('');
+                const statusOptions = ALL_STATUSES.map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('');
+                const waClientLink = buildWhatsAppLink(o.phone, `مرحباً ${o.recipient}، بخصوص أوردر ${o.merchant} بوليصة #${o.awb} عبر ${companyProfile.name}`);
+
+                return `<tr class="hover:bg-slate-50 transition ${o.source === 'E-Gateway' ? 'bg-cyan-50/20' : ''}">
+                    <td class="py-2.5 px-2.5 text-center"><input type="checkbox" class="order-row-cb w-4 h-4 rounded accent-red-600 cursor-pointer" data-idx="${realIdx}" onchange="updateSelectedOrdersCount()"></td>
+                    <td class="py-2.5 px-2.5 font-black text-brand flex items-center gap-1">#${o.awb} ${getSourceBadgeHTML(o.source)}</td>
+                    <td class="py-2.5 px-2.5 font-extrabold text-slate-900">${o.merchant}</td>
+                    <td class="py-2.5 px-2.5"><button onclick="openCustomerInfoModal(${realIdx})" class="font-extrabold text-slate-900 hover:text-brand underline flex items-center gap-1"><i class="fa-regular fa-user text-slate-400 text-[11px]"></i><span>${o.recipient}</span></button></td>
+                    <td class="py-2.5 px-2.5"><span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md font-bold text-[11px]">${o.gov}</span></td>
+                    <td class="py-2.5 px-2.5"><button onclick="openProductNotesModal(${realIdx})" class="font-bold text-slate-800 hover:text-orange-600 underline flex items-center gap-1.5 text-right"><span class="max-w-[185px] truncate inline-block align-bottom">${itemAnalysis.cleanDisplay}</span><span class="text-[10px] px-1.5 py-0.5 bg-orange-100 text-orange-800 rounded font-black flex-shrink-0">${itemAnalysis.totalPieces} ق</span>${o.notes ? `<i class="fa-solid fa-comment-dots text-amber-500 text-xs flex-shrink-0"></i>` : ''}</button></td>
+                    <td class="py-2.5 px-2.5 font-bold text-slate-700">${o.prodPrice} ج.م</td>
+                    <td class="py-2.5 px-2.5"><div class="flex items-center gap-1"><input type="number" value="${o.status === 'تم الإلغاء' ? 0 : o.fee}" onchange="ordersData[${realIdx}].fee=parseFloat(this.value)||0; pushToOpsDB();" class="w-14 p-1 border rounded-lg text-center font-black text-amber-800 bg-amber-50/50">${o.packFee > 0 ? `<span class="text-[10px] px-1 bg-orange-50 text-orange-700 rounded border">+${o.packFee}</span>` : ''}${o.showShipInv === false ? `<span class="text-[10px] px-1 bg-emerald-100 text-emerald-800 rounded font-bold">مجاني بالفاتورة</span>` : ''}</div></td>
+                    <td class="py-2.5 px-2.5 font-black text-slate-900">${fin.totalCod} ج.م</td>
+                    <td class="py-2.5 px-2.5"><input type="number" value="${o.paid}" onchange="ordersData[${realIdx}].paid=parseFloat(this.value)||0; pushToOpsDB();" class="w-16 p-1 border border-emerald-300 rounded-lg text-center font-black text-emerald-700 bg-emerald-50/40"></td>
+                    <td class="py-2.5 px-2.5 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${fin.netMerchant} ج.م</td>
+                    <td class="py-2.5 px-2.5"><button onclick="openOrderHistoryModal(${realIdx})" class="text-[11px] font-bold text-slate-600 hover:text-brand underline"><i class="fa-regular fa-calendar ml-1 text-slate-400"></i>${o.createdAt || 'اليوم'}</button></td>
+                    <td class="py-2.5 px-2.5"><button onclick="openOrderHistoryModal(${realIdx})" class="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200"><i class="fa-solid fa-clock-rotate-left ml-1"></i>${o.actionAt || o.createdAt || 'بانتظار الإجراء'}</button></td>
+                    <td class="py-2.5 px-2.5"><select onchange="assignOrderCourier(${realIdx}, this.value)" class="border rounded-lg px-2 py-1 text-[11px] bg-white font-bold max-w-[115px]">${courierOptions}</select></td>
+                    <td class="py-2.5 px-2.5"><select onchange="changeOrderStatus(${realIdx}, this.value)" class="border rounded-lg px-2 py-1 text-[11px] font-bold ${statusColor}">${statusOptions}</select></td>
+                    <td class="py-2.5 px-2.5"><div class="flex items-center justify-center gap-1"><button onclick="openOrderModal(${realIdx})" class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="previewAWB(${realIdx})" class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center"><i class="fa-solid fa-print"></i></button><a href="${waClientLink}" target="_blank" class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-brands fa-whatsapp text-sm"></i></a></div></td>
+                </tr>`;
+        }
+
         function renderOrders() {
             const search = (document.getElementById('filter-orders-search')?.value || '').toLowerCase();
             const statusFilter = document.getElementById('filter-orders-status')?.value || 'ALL';
@@ -2643,32 +2739,7 @@
                 updateSelectedOrdersCount(); return;
             }
 
-            tbody.innerHTML = pageRows.map(o => {
-                const realIdx = ordersData.indexOf(o), fin = calcOrderFinancials(o), itemAnalysis = analyzeOrderItemsSmart(o.items);
-                const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' ? 'bg-rose-100 text-rose-800 border-rose-300' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-blue-50 text-blue-800 border-blue-200';
-                const courierOptions = [`<option value="بدون مندوب" ${o.courier === 'بدون مندوب' ? 'selected' : ''}>-- بدون مندوب --</option>`].concat(couriersData.map(c => `<option value="${c.name}" ${c.name === o.courier ? 'selected' : ''}>${c.name}</option>`)).join('');
-                const statusOptions = ALL_STATUSES.map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('');
-                const waClientLink = buildWhatsAppLink(o.phone, `مرحباً ${o.recipient}، بخصوص أوردر ${o.merchant} بوليصة #${o.awb} عبر ${companyProfile.name}`);
-
-                return `<tr class="hover:bg-slate-50 transition ${o.source === 'E-Gateway' ? 'bg-cyan-50/20' : ''}">
-                    <td class="py-2.5 px-2.5 text-center"><input type="checkbox" class="order-row-cb w-4 h-4 rounded accent-red-600 cursor-pointer" data-idx="${realIdx}" onchange="updateSelectedOrdersCount()"></td>
-                    <td class="py-2.5 px-2.5 font-black text-brand flex items-center gap-1">#${o.awb} ${getSourceBadgeHTML(o.source)}</td>
-                    <td class="py-2.5 px-2.5 font-extrabold text-slate-900">${o.merchant}</td>
-                    <td class="py-2.5 px-2.5"><button onclick="openCustomerInfoModal(${realIdx})" class="font-extrabold text-slate-900 hover:text-brand underline flex items-center gap-1"><i class="fa-regular fa-user text-slate-400 text-[11px]"></i><span>${o.recipient}</span></button></td>
-                    <td class="py-2.5 px-2.5"><span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md font-bold text-[11px]">${o.gov}</span></td>
-                    <td class="py-2.5 px-2.5"><button onclick="openProductNotesModal(${realIdx})" class="font-bold text-slate-800 hover:text-orange-600 underline flex items-center gap-1.5 text-right"><span class="max-w-[185px] truncate inline-block align-bottom">${itemAnalysis.cleanDisplay}</span><span class="text-[10px] px-1.5 py-0.5 bg-orange-100 text-orange-800 rounded font-black flex-shrink-0">${itemAnalysis.totalPieces} ق</span>${o.notes ? `<i class="fa-solid fa-comment-dots text-amber-500 text-xs flex-shrink-0"></i>` : ''}</button></td>
-                    <td class="py-2.5 px-2.5 font-bold text-slate-700">${o.prodPrice} ج.م</td>
-                    <td class="py-2.5 px-2.5"><div class="flex items-center gap-1"><input type="number" value="${o.status === 'تم الإلغاء' ? 0 : o.fee}" onchange="ordersData[${realIdx}].fee=parseFloat(this.value)||0; renderAll(); pushToOpsDB();" class="w-14 p-1 border rounded-lg text-center font-black text-amber-800 bg-amber-50/50">${o.packFee > 0 ? `<span class="text-[10px] px-1 bg-orange-50 text-orange-700 rounded border">+${o.packFee}</span>` : ''}${o.showShipInv === false ? `<span class="text-[10px] px-1 bg-emerald-100 text-emerald-800 rounded font-bold">مجاني بالفاتورة</span>` : ''}</div></td>
-                    <td class="py-2.5 px-2.5 font-black text-slate-900">${fin.totalCod} ج.م</td>
-                    <td class="py-2.5 px-2.5"><input type="number" value="${o.paid}" onchange="ordersData[${realIdx}].paid=parseFloat(this.value)||0; renderAll(); pushToOpsDB();" class="w-16 p-1 border border-emerald-300 rounded-lg text-center font-black text-emerald-700 bg-emerald-50/40"></td>
-                    <td class="py-2.5 px-2.5 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${fin.netMerchant} ج.م</td>
-                    <td class="py-2.5 px-2.5"><button onclick="openOrderHistoryModal(${realIdx})" class="text-[11px] font-bold text-slate-600 hover:text-brand underline"><i class="fa-regular fa-calendar ml-1 text-slate-400"></i>${o.createdAt || 'اليوم'}</button></td>
-                    <td class="py-2.5 px-2.5"><button onclick="openOrderHistoryModal(${realIdx})" class="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200"><i class="fa-solid fa-clock-rotate-left ml-1"></i>${o.actionAt || o.createdAt || 'بانتظار الإجراء'}</button></td>
-                    <td class="py-2.5 px-2.5"><select onchange="assignOrderCourier(${realIdx}, this.value)" class="border rounded-lg px-2 py-1 text-[11px] bg-white font-bold max-w-[115px]">${courierOptions}</select></td>
-                    <td class="py-2.5 px-2.5"><select onchange="changeOrderStatus(${realIdx}, this.value)" class="border rounded-lg px-2 py-1 text-[11px] font-bold ${statusColor}">${statusOptions}</select></td>
-                    <td class="py-2.5 px-2.5"><div class="flex items-center justify-center gap-1"><button onclick="openOrderModal(${realIdx})" class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="previewAWB(${realIdx})" class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center"><i class="fa-solid fa-print"></i></button><a href="${waClientLink}" target="_blank" class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-brands fa-whatsapp text-sm"></i></a></div></td>
-                </tr>`;
-            }).join('');
+            tbody.innerHTML = pageRows.map(o => buildOrderRowHTML(o, ordersData.indexOf(o))).join('');
 
             overviewTbody.innerHTML = ordersData.slice(0, 6).map((o, i) => `<tr><td class="p-2 font-bold text-brand flex items-center gap-1">#${o.awb} ${getSourceBadgeHTML(o.source)}</td><td class="p-2 font-bold">${o.merchant}</td><td class="p-2"><button onclick="openCustomerInfoModal(${i})" class="font-bold underline">${o.recipient}</button></td><td class="p-2 text-slate-500">${o.gov}</td><td class="p-2 font-bold">${calcOrderFinancials(o).totalCod} ج.م</td><td class="p-2 text-[11px] font-bold text-emerald-700">${o.actionAt || o.createdAt || ''}</td><td class="p-2"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-[10px]">${o.status}</span></td></tr>`).join('');
             updateSelectedOrdersCount();
@@ -2777,13 +2848,13 @@
         }
         function saveQuickProductNote() {
             const idx = parseInt(document.getElementById('pn-order-idx').value);
-            if (idx > -1 && ordersData[idx]) { ordersData[idx].notes = document.getElementById('pn-notes-input').value.trim(); renderAll(); pushToOpsDB(); }
+            if (idx > -1 && ordersData[idx]) { ordersData[idx].notes = document.getElementById('pn-notes-input').value.trim(); pushToOpsDB(); }
             closeModal('modal-product-notes');
         }
         function assignOrderCourier(idx, courierName) {
             ordersData[idx].courier = courierName;
             const cObj = couriersData.find(c => c.name === courierName); if (cObj) ordersData[idx].courierComm = cObj.comm;
-            recordOrderTimestamp(ordersData[idx], `تعيين المندوب (${courierName})`); renderAll(); pushToOpsDB();
+            recordOrderTimestamp(ordersData[idx], `تعيين المندوب (${courierName})`); pushToOpsDB();
         }
         function changeOrderStatus(idx, newStatus, skipPush = false) {
             const o = ordersData[idx];
@@ -2798,7 +2869,7 @@
             else if (newStatus === 'مرتجع وتم دفع الشحن') o.paid = parseFloat(o.fee) || 0;
             else if (newStatus === 'مرتجع ولم يدفع الشحن' || newStatus === 'تم الإلغاء') { o.paid = 0; if (newStatus === 'تم الإلغاء') o.fee = 0; }
             recordOrderTimestamp(o, newStatus); syncWarehouseStockForOrder(o, newStatus);
-            if (!skipPush) { renderAll(); pushToOpsDB(); }
+            if (!skipPush) { pushToOpsDB(); }
         }
 
         function renderWarehouse() {
@@ -3151,7 +3222,7 @@
                 const newOrd = { awb, source: 'يدوي', merchant, recipient, phone, gov, address, items, notes, prodPrice, fee, packFee: 0, paid, courier, courierComm, status, showShipInv, settledMerchant: false, settledCourier: false, stockDeducted: false, createdAt: nowStr, actionAt: `${status}: ${nowStr}`, historyLog: [{ action: `إنشاء الأوردر بحالة (${status})`, time: nowStr }] };
                 syncWarehouseStockForOrder(newOrd, status); ordersData.unshift(newOrd);
             }
-            renderAll(); closeModal('modal-order'); pushToOpsDB();
+            closeModal('modal-order'); pushToOpsDB();
         }
 
         function previewAWB(idx) { currentPreviewAwbIdx = idx; renderSingleAwbPreview(); openModal('modal-awb'); }
