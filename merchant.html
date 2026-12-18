@@ -229,7 +229,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '111';
+    window.JET_BUILD = '112';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -1484,14 +1484,40 @@
             } catch (e) { return false; }
         }
 
+        // (نسخة احتياطية) لو الشيت ما وصلش: بنعرض النسخة المحفوظة مع تحذير واضح
+        function jetShowStaleBanner() {
+            try {
+                if (document.getElementById('jet-stale-banner')) return;
+                const b = document.createElement('div');
+                b.id = 'jet-stale-banner';
+                b.className = 'no-print';
+                b.setAttribute('dir', 'rtl');
+                b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483646;background:#b45309;color:#fff;font-family:Cairo,Tahoma,sans-serif;font-weight:800;font-size:13px;line-height:1.6;padding:10px 14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
+                b.innerHTML = '⚠️ دي نسخة محفوظة على الجهاز — تعذر الوصول للشيت، والبيانات المعروضة ممكن تكون قديمة. اضغط هنا للمحاولة تاني';
+                b.onclick = function () { try { b.remove(); } catch (e) { } try { pullMerchantDataFromSheets(true); } catch (e) { } };
+                (document.body || document.documentElement).appendChild(b);
+            } catch (e) { }
+        }
+        function jetHideStaleBanner() { try { const b = document.getElementById('jet-stale-banner'); if (b) b.remove(); } catch (e) { } }
+        function jetFallbackToSnapshot() {
+            try {
+                if (!myOrders || myOrders.length === 0) { try { jetHydrateSnapshot(); } catch (e) { } }
+                if (myOrders && myOrders.length) { try { renderAll(); } catch (e) { } jetShowStaleBanner(); }
+            } catch (e) { }
+        }
+
         async function pullMerchantDataFromSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري تحديث شحناتك وحساباتك...');
             // (سرعة) لو فيه نسخة محفوظة لنفس المستخدم: بنرسمها ونشيل الستارة فورًا، والتحديث بيكمل في الخلفية
             let jetSigBefore = '';
-            try { if (jetHydrateSnapshot()) { setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...'); document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); } } catch (e) { }
+            // (مطلوب) مفيش عرض لنسخة محفوظة على التحميل: بنستنى الشيت ونعرض حالة تحميل
+            setSyncStatus('saving', '⏳ جاري جلب أحدث البيانات من الشيت...');
             jetSigBefore = jetOrdersSignature(myOrders);
             const bar = document.getElementById('jet-loader-bar');
-            const safetyTimer = setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 2400);
+            const safetyTimer = setTimeout(() => {
+                try { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); } catch (e) { }
+                try { setSyncStatus('saving', '⏳ الشيت بطيء — بنستنى الرد...'); jetFallbackToSnapshot(); } catch (e) { }
+            }, 20000);
 
             try {
                 const ts = Date.now();
@@ -1549,12 +1575,15 @@
 
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success') {
                     try { jetSaveSnapshot(); } catch (e) { }
+                    jetHideStaleBanner();
                     setSyncStatus('ok', `✅ محدث من سحابة ${companyProfile.name} (${myOrders.length} شحنة) ✓`);
                 } else {
                     setSyncStatus('error', '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (شحناتك غير محدثة)');
+                    jetFallbackToSnapshot();
                 }
             } catch (e) {
                 setSyncStatus('error', '❌ تعذر التحديث من السحابة');
+                jetFallbackToSnapshot();
             }
 
             if (jetOrdersSignature(myOrders) !== jetSigBefore || !document.getElementById('jet-cloud-preloader')?.classList.contains('loaded')) renderAll();
