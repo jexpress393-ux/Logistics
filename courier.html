@@ -226,7 +226,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '110';
+    window.JET_BUILD = '111';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -249,6 +249,39 @@
     };
     if (document.readyState === 'complete') setTimeout(window.jetProbeBuild, 1200);
     else window.addEventListener('load', function () { setTimeout(window.jetProbeBuild, 1200); });
+
+    // (رجوع من الخلفية) لو التطبيق قعد في الخلفية أكتر من 30 ثانية، الصفحة بتتحدث لوحدها -
+    // بس مش لو فيه نافذة مفتوحة، أو مؤشر جوه خانة كتابة، أو تعديل لسه ما اتحفظش
+    window.jetResumeCheck = function (awayMs) {
+        if (!(awayMs >= 30000)) return 'skip:short';
+        try {
+            if (document.querySelector('.modal-backdrop:not(.hidden)')) return 'skip:modal';
+            var ae = document.activeElement;
+            if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return 'skip:input';
+            if (typeof jetOpsPushRunning !== 'undefined' && jetOpsPushRunning) return 'skip:saving';
+            if (typeof jetOpsPendingDeletes !== 'undefined' && jetOpsPendingDeletes && jetOpsPendingDeletes.length) return 'skip:deletes';
+            if (typeof jetOrderBaseline !== 'undefined' && jetOrderBaseline && typeof ordersData !== 'undefined') {
+                for (var i = 0; i < ordersData.length; i++) {
+                    var o = ordersData[i];
+                    if (!o || !o.awb) continue;
+                    var k = String(o.awb).toUpperCase();
+                    if (!jetOrderBaseline[k] || jetOrderBaseline[k] !== JSON.stringify(o)) return 'skip:dirty';
+                }
+            }
+        } catch (e) { return 'skip:check'; }
+        try { sessionStorage.setItem('jet_resume_reloaded', String(Date.now())); } catch (e) { }
+        location.reload();
+        return 'reload';
+    };
+    (function () {
+        var hiddenAt = 0;
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) { hiddenAt = Date.now(); return; }
+            if (!hiddenAt) return;
+            var away = Date.now() - hiddenAt; hiddenAt = 0;
+            try { window.jetResumeCheck(away); } catch (e) { }
+        });
+    })();
     </script>
 </head>
 <body class="text-slate-800 flex flex-col">
