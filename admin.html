@@ -1403,7 +1403,16 @@
             setSyncStatus('saving', '⏳ جاري جلب أحدث البيانات من الشيت...');
             const bar = document.getElementById('prime-loader-bar');
             const ts = Date.now();
-            const preloaderSafety = setTimeout(() => { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); }, 25000);
+            // (حالة التحميل) لو الشيت اتأخر أكتر من 20 ثانية: نقفل الستارة بس نوضّح إن ده نسخة محفوظة
+            const preloaderSafety = setTimeout(() => {
+                try { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); } catch (e) { }
+                try {
+                    if (typeof isInitialCloudLoaded === 'undefined' || !isInitialCloudLoaded) {
+                        setSyncStatus('saving', '⏳ الشيت بطيء — بنستنى الرد...');
+                        jetFallbackToSnapshot();
+                    }
+                } catch (e) { }
+            }, 20000);
 
             try {
                 if (bar) bar.style.width = '55%';
