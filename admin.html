@@ -1291,10 +1291,35 @@
             }
         }
 
+        // ===== (تشخيص مؤقت) سجل أحداث على الصفحة يعيش في نفس التاب =====
+        window.__jetLog = (function () {
+            let arr = [];
+            try { arr = JSON.parse(sessionStorage.getItem('jet_dbg') || '[]'); } catch (e) { arr = []; }
+            return function (ev, data) {
+                try {
+                    const e = { t: new Date().toISOString(), ms: Math.round(performance.now()), ev: ev, d: data === undefined ? null : data };
+                    arr.push(e); if (arr.length > 400) arr.shift();
+                    try { sessionStorage.setItem('jet_dbg', JSON.stringify(arr)); } catch (e2) { }
+                    try { console.log('[JET]', e.t, ev, e.d); } catch (e3) { }
+                } catch (e) { }
+            };
+        })();
+        window.__jetLogRead = function () { try { return JSON.parse(sessionStorage.getItem('jet_dbg') || '[]'); } catch (e) { return []; } };
+        window.__jetLogClear = function () { try { sessionStorage.removeItem('jet_dbg'); } catch (e) { } };
+        function jetFp(list) {
+            try {
+                const t = (list || []).map(o => String(o.awb).toUpperCase() + ':' + String(o.status)).join('|');
+                let h = 0;
+                for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+                return t.length + ':' + h;
+            } catch (e) { return 'err'; }
+        }
+
         function setSyncStatus(state, msg) {
             const dot = document.getElementById('prime-sync-dot');
             const txt = document.getElementById('prime-sync-text');
             if (!dot || !txt) return;
+            try { window.__jetLog('sync', { state: state, msg: msg }); } catch (e) { }
             if (state === 'saving') { dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping'; txt.innerText = msg || '⏳ جاري الحفظ في شيتات JET...'; }
             else if (state === 'error') { dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500'; txt.innerText = msg || '❌ تعذر الاتصال بالشيت!'; }
             else { dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400'; txt.innerText = msg || '✅ متصل ومحدث من شيتات JET ✓'; }
@@ -1359,6 +1384,7 @@
                     if (Array.isArray(snap.core.warehouse) && snap.core.warehouse.length) warehouseData.splice(0, warehouseData.length, ...snap.core.warehouse);
                 }
                 if (Array.isArray(snap.ops.orders) && snap.ops.orders.length) ordersData.splice(0, ordersData.length, ...snap.ops.orders);
+                try { window.__jetLog('snapshot.read', { ts: snap.ts || null, n: ordersData.length, fp: jetFp(ordersData) }); } catch (e) { }
                 // (إصلاح السحب) البيسلاين = النسخة اللي عرضناها فورًا، فأي صف محدش لمسه ما يتحسبش "متعدل محليًا"
                 try { if (!jetOrderBaseline) jetOrderBaseline = jetSnapshotOrders(ordersData); } catch (e) { }
                 if (snap.fin) {
@@ -1387,6 +1413,7 @@
             } catch (e) { }
             const bar = document.getElementById('prime-loader-bar');
             const ts = Date.now();
+            try { window.__jetLog('pull.start', { manual: !!manualRefresh, baselineNull: !jetOrderBaseline, n: ordersData.length, fp: jetFp(ordersData) }); } catch (e) { }
             const preloaderSafety = setTimeout(() => { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); }, 2500);
 
             try {
@@ -1397,6 +1424,7 @@
                     fetch(`${PRIME_CLOUD_URLS.FIN_DB}?t=${ts}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null)
                 ]);
                 if (bar) bar.style.width = '90%';
+                try { window.__jetLog('pull.resp', { core: coreRes && coreRes.status, ops: opsRes && opsRes.status, opsN: (opsRes && Array.isArray(opsRes.orders)) ? opsRes.orders.length : null, opsFp: (opsRes && Array.isArray(opsRes.orders)) ? jetFp(opsRes.orders) : null, fin: finRes && finRes.status }); } catch (e) { }
 
                 let connected = false;
 
@@ -1464,6 +1492,7 @@
                         if (at >= 0) ordersData[at] = d; else ordersData.unshift(d);
                     });
                     jetOrderBaseline = pulledSnapshot;
+                    try { window.__jetLog('pull.merge', { dirty: dirtyRows.length, baselineWasNull: !baseNow, finalN: ordersData.length, finalFp: jetFp(ordersData), pulledFp: jetFp(cleanOrders) }); } catch (e) { }
                     // (إصلاح السحب) الصفوف اللي فيها تعديل محلي لسه ما اتحفظش: بيسلاينها يفضل القديم،
                     // فالدفع يبعت الحقول اللي اتعدلت فعلاً بس، ومش يبعت حالة قديمة راكبة معاها
                     if (baseNow) dirtyRows.forEach(d => {
@@ -1642,6 +1671,7 @@
                 // أي تعديل يحصل بعد كده مش هيتحسب محفوظ، فهيتبعت في الدورة اللي بعدها
                 const sentSnapshot = jetSnapshotOrders(ordersData);
 
+                try { window.__jetLog('push.build', { patches: patches.map(p => ({ awb: p.awb, fields: p.fields })), newOnes: newOnes.map(o => o.awb), deletes: deletes }); } catch (e) { }
                 if (patches.length) {
                     const res = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
                         method: 'POST',
@@ -1649,6 +1679,7 @@
                         body: JSON.stringify({ action: 'BATCH_PATCH', patches })
                     });
                     const result = await res.json();
+                    try { window.__jetLog('push.resp', { result: result }); } catch (e) { }
                     if (!result || result.status !== 'success') throw new Error(result?.message || 'رفض الشيت عملية الحفظ');
                     (result.notFound || []).forEach(awb => { delete sentSnapshot[String(awb).toUpperCase()]; });
                     patches.forEach(p => changedAwbs.push(p.awb));
@@ -1671,6 +1702,7 @@
                     delete sentSnapshot[String(awb).toUpperCase()];
                 }
                 jetOrderBaseline = sentSnapshot;
+                try { window.__jetLog('baseline.push', { n: Object.keys(sentSnapshot).length, fp: jetFp(ordersData) }); } catch (e) { }
 
                 fetch(PRIME_CLOUD_URLS.CORE_DB, {
                     method: 'POST',
