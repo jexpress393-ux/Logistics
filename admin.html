@@ -1300,6 +1300,8 @@
                     if (Array.isArray(snap.core.warehouse) && snap.core.warehouse.length) warehouseData.splice(0, warehouseData.length, ...snap.core.warehouse);
                 }
                 if (Array.isArray(snap.ops.orders) && snap.ops.orders.length) ordersData.splice(0, ordersData.length, ...snap.ops.orders);
+                // (إصلاح السحب) البيسلاين = النسخة اللي عرضناها فورًا، فأي صف محدش لمسه ما يتحسبش "متعدل محليًا"
+                try { if (!jetOrderBaseline) jetOrderBaseline = jetSnapshotOrders(ordersData); } catch (e) { }
                 if (snap.fin) {
                     if (snap.fin.summary) {
                         withdrawnProfitsTotal = parseFloat(snap.fin.summary.withdrawnProfitsTotal) || 0;
@@ -1384,11 +1386,13 @@
                 if (opsRes && opsRes.status === 'success' && Array.isArray(opsRes.orders)) {
                     connected = true;
                     // ما نسحبش فوق حفظ لسه شغال، وما نضيّعش أي صف فيه تعديل لسه ما اتحفظش
-                    await jetOpsWaitIdle();
+                    // (إصلاح السحب) بس بحد أقصى 10 ثواني: لو الحفظ اتعلق، السحب يمشي عادي وميتقفلش أبدًا
+                    await Promise.race([jetOpsWaitIdle(), new Promise(res => setTimeout(res, 10000))]);
                     const cleanOrders = opsRes.orders.filter(o => o.awb && String(o.awb).trim() !== '').map(formatRawSheetOrder);
-                    const baseNow = jetOrderBaseline || {};
+                    // (إصلاح السحب) لو مفيش بيسلاين خالص، الشيت هو اللي يكسب: مفيش صف يتحسب متعدل محليًا
+                    const baseNow = jetOrderBaseline || null;
                     const dirtyRows = [];
-                    ordersData.forEach(o => {
+                    if (baseNow) ordersData.forEach(o => {
                         if (!o || !o.awb) return;
                         const k = String(o.awb).toUpperCase();
                         if (!baseNow[k] || baseNow[k] !== JSON.stringify(o)) dirtyRows.push(o);
@@ -1401,6 +1405,12 @@
                         if (at >= 0) ordersData[at] = d; else ordersData.unshift(d);
                     });
                     jetOrderBaseline = pulledSnapshot;
+                    // (إصلاح السحب) الصفوف اللي فيها تعديل محلي لسه ما اتحفظش: بيسلاينها يفضل القديم،
+                    // فالدفع يبعت الحقول اللي اتعدلت فعلاً بس، ومش يبعت حالة قديمة راكبة معاها
+                    if (baseNow) dirtyRows.forEach(d => {
+                        const k = String(d.awb).toUpperCase();
+                        if (baseNow[k]) jetOrderBaseline[k] = baseNow[k];
+                    });
                 }
 
                 isInitialCloudLoaded = true;
@@ -1497,8 +1507,16 @@
             if (deletedAwbsList && deletedAwbsList.length) jetOpsPendingDeletes = jetOpsPendingDeletes.concat(deletedAwbsList);
             if (jetOpsPushRunning) { jetOpsPushAgain = true; return jetOpsWaitIdle(); }
             jetOpsPushRunning = true;
+            // (إصلاح السحب) حارس: لو الحفظ اتعلق أكتر من 45 ثانية، الحالة بتتفك عشان السحب ما يفضلش مستني للأبد
+            const jetOpsWatchdog = setTimeout(() => {
+                if (!jetOpsPushRunning) return;
+                jetOpsPushRunning = false;
+                const stuck = jetOpsWaiters; jetOpsWaiters = [];
+                stuck.forEach(fn => fn());
+            }, 45000);
             const deletesNow = jetOpsPendingDeletes; jetOpsPendingDeletes = [];
             return jetRunOpsPushOnce(deletesNow).finally(() => {
+                clearTimeout(jetOpsWatchdog);
                 jetOpsPushRunning = false;
                 const waiters = jetOpsWaiters; jetOpsWaiters = [];
                 waiters.forEach(fn => fn());
