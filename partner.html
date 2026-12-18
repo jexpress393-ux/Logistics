@@ -221,10 +221,22 @@
         .jet-dd-item { display: block; width: 100%; text-align: right; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; color: #0f172a; background: transparent; border: 0; cursor: pointer; white-space: nowrap; }
         .jet-dd-item:hover { background: #f1f5f9; }
         .jet-dd-item.active { background: var(--brand-light, #fef2f2); color: var(--brand-primary, #c8102e); }
+        /* (شريط الحالة) كبسولة على قد النص بدل شريط بعرض الصفحة */
+        #prime-sync-badge, #jet-sync-badge {
+            width: auto !important;
+            max-width: calc(100vw - 2rem) !important;
+            right: auto !important;
+            border-radius: 999px !important;
+            line-height: 1.45 !important;
+        }
+        #prime-sync-badge #prime-sync-text, #jet-sync-badge #jet-sync-text {
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+        }
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '112';
+    window.JET_BUILD = '113';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
