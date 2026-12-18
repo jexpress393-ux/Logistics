@@ -224,7 +224,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '111';
+    window.JET_BUILD = '112';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -1043,13 +1043,38 @@
             } catch (e) { return false; }
         }
 
+        // (نسخة احتياطية) لو الشيت ما وصلش: بنعرض النسخة المحفوظة مع تحذير واضح
+        function jetShowStaleBanner() {
+            try {
+                if (document.getElementById('jet-stale-banner')) return;
+                const b = document.createElement('div');
+                b.id = 'jet-stale-banner';
+                b.className = 'no-print';
+                b.setAttribute('dir', 'rtl');
+                b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483646;background:#b45309;color:#fff;font-family:Cairo,Tahoma,sans-serif;font-weight:800;font-size:13px;line-height:1.6;padding:10px 14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
+                b.innerHTML = '⚠️ دي نسخة محفوظة على الجهاز — تعذر الوصول للشيت، والبيانات المعروضة ممكن تكون قديمة. اضغط هنا للمحاولة تاني';
+                b.onclick = function () { try { b.remove(); } catch (e) { } try { pullPartnerSummaryFromSheets(true); } catch (e) { } };
+                (document.body || document.documentElement).appendChild(b);
+            } catch (e) { }
+        }
+        function jetHideStaleBanner() { try { const b = document.getElementById('jet-stale-banner'); if (b) b.remove(); } catch (e) { } }
+        function jetFallbackToSnapshot() {
+            try {
+                if (jetHydrateSnapshot()) { try { renderPartnerDashboard(); } catch (e) { } jetShowStaleBanner(); }
+            } catch (e) { }
+        }
+
         async function pullPartnerSummaryFromSheets(manualRefresh = false) {
             const dot = document.getElementById('jet-sync-dot'), txt = document.getElementById('jet-sync-text'), bar = document.getElementById('jet-loader-bar');
             if (manualRefresh && txt) txt.innerText = '⏳ جاري تحديث الأرقام والمعاملات...';
-            try { if (jetHydrateSnapshot() && txt) txt.innerText = '⏳ بيانات محفوظة — جاري التحديث من الشيت...'; } catch (e) { }
+            // (مطلوب) مفيش عرض لنسخة محفوظة على التحميل: بنستنى الشيت
+            if (txt) txt.innerText = '⏳ جاري جلب أحدث البيانات من الشيت...';
 
             syncCurrentPartnerFromStorageAndSession();
-            const safetyTimer = setTimeout(() => { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); }, 2400);
+            const safetyTimer = setTimeout(() => {
+                try { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); } catch (e) { }
+                try { if (txt) txt.innerText = '⏳ الشيت بطيء — بنستنى الرد...'; jetFallbackToSnapshot(); } catch (e) { }
+            }, 20000);
 
             try {
                 const ts = Date.now();
@@ -1139,15 +1164,18 @@
 
                 try { jetSaveSnapshot(); } catch (e) { }
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success' && finRes && finRes.status === 'success') {
+                    jetHideStaleBanner();
                     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
                     if (txt) txt.innerText = `البيانات المالية محدثة ✓`;
                 } else {
                     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
                     if (txt) txt.innerText = '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (الأرقام غير محدثة)';
+                    jetFallbackToSnapshot();
                 }
             } catch (e) {
                 if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
                 if (txt) txt.innerText = 'وضع العرض المحلي';
+                jetFallbackToSnapshot();
             }
 
             renderPartnerDashboard();
