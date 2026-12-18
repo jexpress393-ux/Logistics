@@ -227,6 +227,31 @@
         .jet-dd-item:hover { background: #f1f5f9; }
         .jet-dd-item.active { background: var(--brand-light, #fef2f2); color: var(--brand-primary, #c8102e); }
     </style>
+    <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
+    <script>
+    window.JET_BUILD = '109';
+    window.jetProbeBuild = function () {
+        try {
+            fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+                if (!r.body || !r.body.getReader) return r.text().then(jetCheckBuild);
+                var rd = r.body.getReader();
+                return rd.read().then(function (x) { try { rd.cancel(); } catch (e) { } return new TextDecoder().decode(x.value || new Uint8Array()); }).then(jetCheckBuild);
+            }).catch(function () { });
+        } catch (e) { }
+        function jetCheckBuild(txt) {
+            try {
+                var m = /JET_BUILD\s*=\s*['"]([0-9]+)['"]/.exec(txt || '');
+                if (!m || m[1] === window.JET_BUILD) return;
+                if (location.search.indexOf('v=') !== -1) return;
+                var k = 'jet_vchk_' + m[1];
+                try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { }
+                location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + (location.hash || ''));
+            } catch (e) { }
+        }
+    };
+    if (document.readyState === 'complete') setTimeout(window.jetProbeBuild, 1200);
+    else window.addEventListener('load', function () { setTimeout(window.jetProbeBuild, 1200); });
+    </script>
 </head>
 <body class="text-slate-800 flex flex-col">
 
