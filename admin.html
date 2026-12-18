@@ -1702,6 +1702,9 @@
                     delete sentSnapshot[String(awb).toUpperCase()];
                 }
                 jetOrderBaseline = sentSnapshot;
+                // (إصلاح الريفريش) بعد حفظ ناجح: خزّن النسخة المحلية فورًا،
+                // عشان لو عمل ريفريش بعد كده يشوف اللي اتحفظ مش الحالة القديمة
+                try { jetSaveSnapshot(); window.__jetLog && window.__jetLog('snapshot.saved', { after: 'push' }); } catch (e) { }
                 try { window.__jetLog('baseline.push', { n: Object.keys(sentSnapshot).length, fp: jetFp(ordersData) }); } catch (e) { }
 
                 fetch(PRIME_CLOUD_URLS.CORE_DB, {
