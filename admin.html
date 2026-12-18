@@ -249,7 +249,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '111';
+    window.JET_BUILD = '112';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -1291,35 +1291,32 @@
             }
         }
 
-        // ===== (تشخيص مؤقت) سجل أحداث على الصفحة يعيش في نفس التاب =====
-        window.__jetLog = (function () {
-            let arr = [];
-            try { arr = JSON.parse(sessionStorage.getItem('jet_dbg') || '[]'); } catch (e) { arr = []; }
-            return function (ev, data) {
-                try {
-                    const e = { t: new Date().toISOString(), ms: Math.round(performance.now()), ev: ev, d: data === undefined ? null : data };
-                    arr.push(e); if (arr.length > 400) arr.shift();
-                    try { sessionStorage.setItem('jet_dbg', JSON.stringify(arr)); } catch (e2) { }
-                    try { console.log('[JET]', e.t, ev, e.d); } catch (e3) { }
-                } catch (e) { }
-            };
-        })();
-        window.__jetLogRead = function () { try { return JSON.parse(sessionStorage.getItem('jet_dbg') || '[]'); } catch (e) { return []; } };
-        window.__jetLogClear = function () { try { sessionStorage.removeItem('jet_dbg'); } catch (e) { } };
-        function jetFp(list) {
+        // (نسخة احتياطية) لو الشيت ما وصلش: بنعرض النسخة المحفوظة مع تحذير واضح
+        function jetShowStaleBanner() {
             try {
-                const t = (list || []).map(o => String(o.awb).toUpperCase() + ':' + String(o.status)).join('|');
-                let h = 0;
-                for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
-                return t.length + ':' + h;
-            } catch (e) { return 'err'; }
+                if (document.getElementById('jet-stale-banner')) return;
+                const b = document.createElement('div');
+                b.id = 'jet-stale-banner';
+                b.className = 'no-print';
+                b.setAttribute('dir', 'rtl');
+                b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483646;background:#b45309;color:#fff;font-family:Cairo,Tahoma,sans-serif;font-weight:800;font-size:13px;line-height:1.6;padding:10px 14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
+                b.innerHTML = '⚠️ دي نسخة محفوظة على الجهاز — تعذر الوصول للشيت، والبيانات المعروضة ممكن تكون قديمة. اضغط هنا للمحاولة تاني';
+                b.onclick = function () { try { b.remove(); } catch (e) { } try { pullAllFromGoogleSheets(true); } catch (e) { } };
+                (document.body || document.documentElement).appendChild(b);
+            } catch (e) { }
+        }
+        function jetHideStaleBanner() { try { const b = document.getElementById('jet-stale-banner'); if (b) b.remove(); } catch (e) { } }
+        function jetFallbackToSnapshot() {
+            try {
+                if (!ordersData || ordersData.length === 0) { try { jetHydrateSnapshot(); } catch (e) { } }
+                if (ordersData && ordersData.length) jetShowStaleBanner();
+            } catch (e) { }
         }
 
         function setSyncStatus(state, msg) {
             const dot = document.getElementById('prime-sync-dot');
             const txt = document.getElementById('prime-sync-text');
             if (!dot || !txt) return;
-            try { window.__jetLog('sync', { state: state, msg: msg }); } catch (e) { }
             if (state === 'saving') { dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping'; txt.innerText = msg || '⏳ جاري الحفظ في شيتات JET...'; }
             else if (state === 'error') { dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500'; txt.innerText = msg || '❌ تعذر الاتصال بالشيت!'; }
             else { dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400'; txt.innerText = msg || '✅ متصل ومحدث من شيتات JET ✓'; }
@@ -1384,7 +1381,6 @@
                     if (Array.isArray(snap.core.warehouse) && snap.core.warehouse.length) warehouseData.splice(0, warehouseData.length, ...snap.core.warehouse);
                 }
                 if (Array.isArray(snap.ops.orders) && snap.ops.orders.length) ordersData.splice(0, ordersData.length, ...snap.ops.orders);
-                try { window.__jetLog('snapshot.read', { ts: snap.ts || null, n: ordersData.length, fp: jetFp(ordersData) }); } catch (e) { }
                 // (إصلاح السحب) البيسلاين = النسخة اللي عرضناها فورًا، فأي صف محدش لمسه ما يتحسبش "متعدل محليًا"
                 try { if (!jetOrderBaseline) jetOrderBaseline = jetSnapshotOrders(ordersData); } catch (e) { }
                 if (snap.fin) {
@@ -1402,19 +1398,12 @@
 
         async function pullAllFromGoogleSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري جلب أحدث البيانات من شيتات JET...');
-            // (ملاحظة 14) لو فيه نسخة محفوظة، اعرضها فورًا بدل ما الشاشة تفضل فاضية 5 ثواني
-            try {
-                if (jetHydrateSnapshot()) {
-                    setSyncStatus('saving', '⏳ بيانات محفوظة — جاري التحديث من الشيت...');
-                    // (سرعة) الستارة تتشال أول ما النسخة المحفوظة تترسم، مش بعد ما الشبكة تخلص
-                    try { renderAll(); } catch (e2) { }
-                    document.getElementById('prime-cloud-preloader')?.classList.add('loaded');
-                }
-            } catch (e) { }
+            // (مطلوب) مفيش عرض لنسخة محفوظة على التحميل: بنستنى الشيت ونعرض حالة تحميل.
+            // النسخة المحفوظة بقت للطوارئ بس (لو الشيت ما وصلش) وبتظهر معاها تحذير.
+            setSyncStatus('saving', '⏳ جاري جلب أحدث البيانات من الشيت...');
             const bar = document.getElementById('prime-loader-bar');
             const ts = Date.now();
-            try { window.__jetLog('pull.start', { manual: !!manualRefresh, baselineNull: !jetOrderBaseline, n: ordersData.length, fp: jetFp(ordersData) }); } catch (e) { }
-            const preloaderSafety = setTimeout(() => { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); }, 2500);
+            const preloaderSafety = setTimeout(() => { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); }, 25000);
 
             try {
                 if (bar) bar.style.width = '55%';
@@ -1424,7 +1413,6 @@
                     fetch(`${PRIME_CLOUD_URLS.FIN_DB}?t=${ts}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null)
                 ]);
                 if (bar) bar.style.width = '90%';
-                try { window.__jetLog('pull.resp', { core: coreRes && coreRes.status, ops: opsRes && opsRes.status, opsN: (opsRes && Array.isArray(opsRes.orders)) ? opsRes.orders.length : null, opsFp: (opsRes && Array.isArray(opsRes.orders)) ? jetFp(opsRes.orders) : null, fin: finRes && finRes.status }); } catch (e) { }
 
                 let connected = false;
 
@@ -1492,7 +1480,6 @@
                         if (at >= 0) ordersData[at] = d; else ordersData.unshift(d);
                     });
                     jetOrderBaseline = pulledSnapshot;
-                    try { window.__jetLog('pull.merge', { dirty: dirtyRows.length, baselineWasNull: !baseNow, finalN: ordersData.length, finalFp: jetFp(ordersData), pulledFp: jetFp(cleanOrders) }); } catch (e) { }
                     // (إصلاح السحب) الصفوف اللي فيها تعديل محلي لسه ما اتحفظش: بيسلاينها يفضل القديم،
                     // فالدفع يبعت الحقول اللي اتعدلت فعلاً بس، ومش يبعت حالة قديمة راكبة معاها
                     if (baseNow) dirtyRows.forEach(d => {
@@ -1515,10 +1502,11 @@
                 }
 
                 if (connected) { try { jetSaveSnapshot(); } catch (e) { } }
-                if (connected) setSyncStatus('ok', `✅ متصل بشيتات JET (${ordersData.length} شحنة) ✓`);
-                else setSyncStatus('error', '❌ تعذر الجلب من شيتات JET');
+                if (connected) { jetHideStaleBanner(); setSyncStatus('ok', `✅ متصل بشيتات JET (${ordersData.length} شحنة) ✓`); }
+                else { setSyncStatus('error', '❌ تعذر الجلب من شيتات JET'); jetFallbackToSnapshot(); }
             } catch (e) {
                 setSyncStatus('error', '❌ تعذر الجلب من شيتات JET');
+                jetFallbackToSnapshot();
             }
 
             try { renderAll(); } catch (err) { console.error(err); }
@@ -1671,7 +1659,6 @@
                 // أي تعديل يحصل بعد كده مش هيتحسب محفوظ، فهيتبعت في الدورة اللي بعدها
                 const sentSnapshot = jetSnapshotOrders(ordersData);
 
-                try { window.__jetLog('push.build', { patches: patches.map(p => ({ awb: p.awb, fields: p.fields })), newOnes: newOnes.map(o => o.awb), deletes: deletes }); } catch (e) { }
                 if (patches.length) {
                     const res = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
                         method: 'POST',
@@ -1679,7 +1666,6 @@
                         body: JSON.stringify({ action: 'BATCH_PATCH', patches })
                     });
                     const result = await res.json();
-                    try { window.__jetLog('push.resp', { result: result }); } catch (e) { }
                     if (!result || result.status !== 'success') throw new Error(result?.message || 'رفض الشيت عملية الحفظ');
                     (result.notFound || []).forEach(awb => { delete sentSnapshot[String(awb).toUpperCase()]; });
                     patches.forEach(p => changedAwbs.push(p.awb));
@@ -1703,9 +1689,8 @@
                 }
                 jetOrderBaseline = sentSnapshot;
                 // (إصلاح الريفريش) بعد حفظ ناجح: خزّن النسخة المحلية فورًا،
-                // عشان لو عمل ريفريش بعد كده يشوف اللي اتحفظ مش الحالة القديمة
-                try { jetSaveSnapshot(); window.__jetLog && window.__jetLog('snapshot.saved', { after: 'push' }); } catch (e) { }
-                try { window.__jetLog('baseline.push', { n: Object.keys(sentSnapshot).length, fp: jetFp(ordersData) }); } catch (e) { }
+                // عشان النسخة الاحتياطية تبقى محدثة لو الشيت ما وصلش بعد كده
+                try { jetSaveSnapshot(); } catch (e) { }
 
                 fetch(PRIME_CLOUD_URLS.CORE_DB, {
                     method: 'POST',
