@@ -229,7 +229,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '109';
+    window.JET_BUILD = '110';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -242,7 +242,8 @@
             try {
                 var m = /JET_BUILD\s*=\s*['"]([0-9]+)['"]/.exec(txt || '');
                 if (!m || m[1] === window.JET_BUILD) return;
-                if (location.search.indexOf('v=') !== -1) return;
+                var cur = (location.search.match(/[?&]v=([^&]+)/) || [])[1];
+                if (cur === m[1]) return;
                 var k = 'jet_vchk_' + m[1];
                 try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { }
                 location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + (location.hash || ''));
