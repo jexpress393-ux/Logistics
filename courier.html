@@ -238,7 +238,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '113';
+    window.JET_BUILD = '114';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -581,19 +581,20 @@
                         <div class="text-left font-bold">التاريخ: <span id="cust-date"></span></div>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center bg-slate-50 p-3.5 rounded-xl border">
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center bg-slate-50 p-3.5 rounded-xl border">
                         <div><span class="text-[10px] text-slate-400 block">إجمالي الكاش المُحصّل</span><strong id="cust-cash" class="text-sm font-black text-blue-700">0 ج.م</strong></div>
                         <div><span class="text-[10px] text-slate-400 block">عمولتك المخصومة لك</span><strong id="cust-comm" class="text-sm font-black text-emerald-600">0 ج.م</strong></div>
                         <div><span class="text-[10px] text-slate-400 block">مرتجعات للتسليم للمخزن</span><strong id="cust-returns" class="text-sm font-black text-rose-600">0 طرد</strong></div>
-                        <div class="bg-slate-900 text-white rounded-lg p-1.5"><span class="text-[10px] text-amber-300 block">صافي المطلوب توريده للفرع</span><strong id="cust-net" class="text-base font-black text-amber-400">0 ج.م</strong></div>
+                        <div class="bg-amber-50 border border-amber-300 rounded-lg p-1.5"><span class="text-[10px] text-amber-700 block">إجمالي المطلوب تحصيله</span><strong id="cust-due" class="text-sm font-black text-amber-800">0 ج.م</strong></div><div class="bg-slate-900 text-white rounded-lg p-1.5"><span class="text-[10px] text-amber-300 block">صافي المطلوب توريده للفرع</span><strong id="cust-net" class="text-base font-black text-amber-400">0 ج.م</strong></div>
                     </div>
 
                     <div class="table-responsive-scroll">
                         <table class="w-full text-right text-xs border whitespace-nowrap">
                             <thead class="bg-slate-900 text-white font-bold">
-                                <tr><th class="p-2">البوليصة</th><th class="p-2">التاجر</th><th class="p-2">المستلم</th><th class="p-2">الحالة</th><th class="p-2">المُحصّل</th><th class="p-2">عمولتك</th><th class="p-2">صافي للفرع</th><th class="p-2">آخر تحديث</th></tr>
+                                <tr><th class="p-2">البوليصة</th><th class="p-2">التاجر</th><th class="p-2">المستلم</th><th class="p-2">الحالة</th><th class="p-2 bg-amber-800">المطلوب تحصيله</th><th class="p-2">المُحصّل</th><th class="p-2">عمولتك</th><th class="p-2">صافي للفرع</th><th class="p-2">آخر تحديث</th></tr>
                             </thead>
                             <tbody id="custody-orders-tbody" class="divide-y"></tbody>
+                            <tfoot id="custody-orders-tfoot" class="bg-slate-100 border-t-2 border-slate-800"></tfoot>
                         </table>
                     </div>
                 </div>
@@ -1364,9 +1365,10 @@
             const unsettled = myOrders.filter(o => !o.settledCourier);
             const cash = unsettled.reduce((s, o) => s + (parseFloat(o.paid) || 0), 0);
             const comm = unsettled.filter(o => isEarnedCommStatus(o.status)).reduce((s, o) => s + (parseFloat(o.courierComm) || 0), 0);
+            const due = unsettled.reduce((s, o) => s + getOrderCod(o), 0);
             const returnsInHand = unsettled.filter(o => String(o.status).includes('مرتجع')).length;
             const activeRoute = unsettled.filter(o => ['جديد', 'قيد التأكيد', 'جاهز للشحن', 'تم الشحن مع المندوب', 'مؤجل'].includes(o.status));
-            return { unsettled, cash, comm, netToBranch: cash - comm, returnsInHand, activeRoute };
+            return { unsettled, cash, comm, due, netToBranch: cash - comm, returnsInHand, activeRoute };
         }
 
         function renderKPIsAndCustody() {
@@ -1386,13 +1388,14 @@
             document.getElementById('cust-courier-info').innerText = `المندوب: ${currentCourier.name} (#${currentCourier.id}) | خط السير: ${currentCourier.zone} | هاتف: ${currentCourier.phone}`;
             document.getElementById('cust-date').innerText = getFormattedNow();
             document.getElementById('cust-cash').innerText = st.cash.toLocaleString() + ' ج.م';
+            const _dueEl = document.getElementById('cust-due'); if (_dueEl) _dueEl.innerText = st.due.toLocaleString() + ' ج.م';
             document.getElementById('cust-comm').innerText = st.comm.toLocaleString() + ' ج.م';
             document.getElementById('cust-returns').innerText = st.returnsInHand + ' طرد';
             document.getElementById('cust-net').innerText = st.netToBranch.toLocaleString() + ' ج.م';
 
             const custTbody = document.getElementById('custody-orders-tbody');
             custTbody.innerHTML = st.unsettled.length === 0
-                ? `<tr><td colspan="8" class="p-6 text-center text-emerald-600 font-bold">ممتاز! عهدتك مقفلة بالكامل مع الفرع (0 ج.م) ✓</td></tr>`
+                ? `<tr><td colspan="9" class="p-6 text-center text-emerald-600 font-bold">ممتاز! عهدتك مقفلة بالكامل مع الفرع (0 ج.م) ✓</td></tr>`
                 : st.unsettled.map(o => {
                     const earned = isEarnedCommStatus(o.status) ? (parseFloat(o.courierComm) || 0) : 0;
                     const netRow = (parseFloat(o.paid) || 0) - earned;
@@ -1401,12 +1404,15 @@
                         <td class="p-2 font-bold">${o.merchant}</td>
                         <td class="p-2 font-bold">${o.recipient}</td>
                         <td class="p-2 font-bold">${o.status}</td>
+                        <td class="p-2 font-black text-amber-800">${getOrderCod(o)} ج.م</td>
                         <td class="p-2 font-black text-blue-700">${o.paid} ج.م</td>
                         <td class="p-2 font-black text-emerald-600">${earned} ج.م</td>
                         <td class="p-2 font-black text-slate-900">${netRow} ج.م</td>
                         <td class="p-2 text-[10px] text-slate-500">${o.actionAt || o.createdAt || ''}</td>
                     </tr>`;
                 }).join('');
+            const custTf = document.getElementById('custody-orders-tfoot');
+            if (custTf) custTf.innerHTML = st.unsettled.length === 0 ? '' : '<tr class="font-black"><td class="p-2">الإجمالي (' + st.unsettled.length + ')</td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2 text-amber-800">' + st.due.toLocaleString() + ' ج.م</td><td class="p-2 text-blue-800">' + st.cash.toLocaleString() + ' ج.م</td><td class="p-2 text-emerald-700">' + st.comm.toLocaleString() + ' ج.م</td><td class="p-2 text-slate-900">' + st.netToBranch.toLocaleString() + ' ج.م</td><td class="p-2"></td></tr>';
         }
 
         function renderActiveRouteCards() {
