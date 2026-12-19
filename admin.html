@@ -277,7 +277,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '115';
+    window.JET_BUILD = '116';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
@@ -1998,20 +1998,21 @@
                 <div class="modal-card bg-white rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden text-xs">
                     <div class="p-4 border-b bg-slate-50 flex justify-between items-center"><h3 id="cd-title" class="font-black text-sm">تفاصيل أوردرات وعهدة المندوب</h3><button onclick="closeModal('modal-courier-details')" class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold"><i class="fa-solid fa-xmark"></i></button></div>
                     <div class="modal-body-scroll p-4 sm:p-6 space-y-4">
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center bg-slate-50 p-3 rounded-xl border">
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center bg-slate-50 p-3 rounded-xl border">
                             <div><span class="text-slate-400 block text-[10px]">محدد للاستلام</span><strong id="cd-sel-count" class="text-sm font-black">0</strong></div>
                             <div><span class="text-slate-400 block text-[10px]">إجمالي المحصل</span><strong id="cd-sel-cash" class="text-sm font-black text-blue-700">0 ج.م</strong></div>
                             <div><span class="text-slate-400 block text-[10px]">عمولة المندوب</span><strong id="cd-sel-comm" class="text-sm font-black text-rose-600">0 ج.م</strong></div>
-                            <div class="bg-emerald-600 text-white rounded-lg p-1"><span class="text-emerald-100 block text-[10px]">صافي الخزنة الآن</span><strong id="cd-sel-net" class="text-base font-black">0 ج.م</strong></div>
+                            <div class="bg-amber-50 border border-amber-300 rounded-lg p-1"><span class="text-amber-700 block text-[10px]">الإجمالي المطلوب</span><strong id="cd-sel-due" class="text-sm font-black text-amber-800">0 ج.م</strong></div><div class="bg-emerald-600 text-white rounded-lg p-1"><span class="text-emerald-100 block text-[10px]">صافي الخزنة الآن</span><strong id="cd-sel-net" class="text-base font-black">0 ج.م</strong></div>
                         </div>
                         <div class="table-responsive-scroll">
                             <table class="w-full text-right text-xs border whitespace-nowrap">
-                                <thead class="bg-slate-800 text-white font-bold"><tr><th class="p-2"><input type="checkbox" checked onchange="toggleAllCourierOrders(this.checked)"></th><th class="p-2">البوليصة</th><th class="p-2">المستلم</th><th class="p-2">تاريخ الإجراء</th><th class="p-2">الحالة</th><th class="p-2">المدفوع</th><th class="p-2">عمولة المندوب (مرنة)</th><th class="p-2">صافي الخزنة</th></tr></thead>
+                                <thead class="bg-slate-800 text-white font-bold"><tr><th class="p-2"><input type="checkbox" checked onchange="toggleAllCourierOrders(this.checked)"></th><th class="p-2">البوليصة</th><th class="p-2">المستلم</th><th class="p-2">تاريخ الإجراء</th><th class="p-2">الحالة</th><th class="p-2">المدفوع</th><th class="p-2 bg-amber-800">الإجمالي المطلوب (منتج + شحن)</th><th class="p-2">عمولة المندوب (مرنة)</th><th class="p-2">صافي الخزنة</th></tr></thead>
                                 <tbody id="cd-orders-tbody" class="divide-y"></tbody>
+                                <tfoot id="cd-orders-tfoot" class="bg-slate-100 border-t-2 border-slate-800"></tfoot>
                             </table>
                         </div>
                     </div>
-                    <div class="p-4 border-t bg-slate-50 flex justify-end gap-2"><button onclick="closeModal('modal-courier-details')" class="px-4 py-2 bg-slate-200 rounded-xl font-bold">إلغاء</button><button onclick="receiveSelectedCourierOrders()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow">استلام المحدد بالفرع وتحديث العهدة</button></div>
+                    <div class="p-4 border-t bg-slate-50 flex flex-wrap justify-end gap-2"><button onclick="closeModal('modal-courier-details')" class="px-4 py-2 bg-slate-200 rounded-xl font-bold">إلغاء</button><button onclick="printCustodyInvoices()" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl font-black shadow flex items-center gap-2"><i class="fa-solid fa-print"></i> طباعة فواتير المحدد</button><button onclick="receiveSelectedCourierOrders()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow">استلام المحدد بالفرع وتحديث العهدة</button></div>
                 </div>
             </div>
 
@@ -2397,19 +2398,38 @@
             const list = ordersData.filter(o => o.courier === courierName && !o.settledCourier);
             document.getElementById('cd-orders-tbody').innerHTML = list.map(o => {
                 const realIdx = ordersData.indexOf(o);
-                return `<tr><td class="p-2"><input type="checkbox" class="cd-order-cb w-4 h-4 accent-cyan-600" data-idx="${realIdx}" checked onchange="recalcCourierModalSummary()"></td><td class="p-2 font-black text-brand">#${o.awb}</td><td class="p-2 font-bold">${o.recipient} (${o.gov})</td><td class="p-2 text-[10px]">${o.actionAt || ''}</td><td class="p-2 font-bold">${o.status}</td><td class="p-2 font-black text-blue-700">${o.paid} ج.م</td><td class="p-2"><input type="number" value="${o.courierComm}" onchange="ordersData[${realIdx}].courierComm=parseFloat(this.value)||0; recalcCourierModalSummary(); renderAll(); pushToOpsDB();" class="w-20 p-1 border rounded-lg text-center font-black text-rose-600 bg-rose-50"></td><td class="p-2 font-black text-emerald-700">${(o.paid || 0) - (o.courierComm || 0)} ج.م</td></tr>`;
+                return `<tr><td class="p-2"><input type="checkbox" class="cd-order-cb w-4 h-4 accent-cyan-600" data-idx="${realIdx}" checked onchange="recalcCourierModalSummary()"></td><td class="p-2 font-black text-brand">#${o.awb} <button onclick="printCustodyInvoices(${realIdx})" title="طباعة فاتورة الأوردر" class="text-slate-500 hover:text-brand align-middle"><i class="fa-solid fa-print text-[11px]"></i></button></td><td class="p-2 font-bold">${o.recipient} (${o.gov})</td><td class="p-2 text-[10px]">${o.actionAt || ''}</td><td class="p-2 font-bold">${o.status}</td><td class="p-2 font-black text-blue-700">${o.paid} ج.م</td><td class="p-2 font-black text-amber-800">${calcOrderFinancials(o).totalCod} ج.م</td><td class="p-2"><input type="number" value="${o.courierComm}" onchange="ordersData[${realIdx}].courierComm=parseFloat(this.value)||0; recalcCourierModalSummary(); renderAll(); pushToOpsDB();" class="w-20 p-1 border rounded-lg text-center font-black text-rose-600 bg-rose-50"></td><td class="p-2 font-black text-emerald-700">${(o.paid || 0) - (o.courierComm || 0)} ج.م</td></tr>`;
             }).join('');
             recalcCourierModalSummary(); openModal('modal-courier-details');
         }
         function toggleAllCourierOrders(c) { document.querySelectorAll('.cd-order-cb').forEach(cb => cb.checked = c); recalcCourierModalSummary(); }
         function recalcCourierModalSummary() {
             const cbs = document.querySelectorAll('.cd-order-cb:checked');
-            let cash = 0, comm = 0;
-            cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)]; cash += parseFloat(o.paid) || 0; comm += parseFloat(o.courierComm) || 0; });
+            let cash = 0, comm = 0, due = 0;
+            cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)]; cash += parseFloat(o.paid) || 0; comm += parseFloat(o.courierComm) || 0; due += calcOrderFinancials(o).totalCod; });
             document.getElementById('cd-sel-count').innerText = cbs.length;
             document.getElementById('cd-sel-cash').innerText = cash + ' ج.م';
+            const _dueEl = document.getElementById('cd-sel-due'); if (_dueEl) _dueEl.innerText = due + ' ج.م';
             document.getElementById('cd-sel-comm').innerText = comm + ' ج.م';
             document.getElementById('cd-sel-net').innerText = (cash - comm) + ' ج.م';
+            const _tf = document.getElementById('cd-orders-tfoot');
+            if (_tf) _tf.innerHTML = '<tr class="font-black"><td class="p-2"></td><td class="p-2">الإجمالي (' + cbs.length + ')</td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2 text-blue-800">' + cash + ' ج.م</td><td class="p-2 text-amber-800">' + due + ' ج.م</td><td class="p-2 text-rose-700">' + comm + ' ج.م</td><td class="p-2 text-emerald-800">' + (cash - comm) + ' ج.م</td></tr>';
+        }
+        function printCustodyInvoices(onlyIdx) {
+            let sel;
+            if (onlyIdx !== undefined && onlyIdx !== null && String(onlyIdx) !== '') {
+                const one = ordersData[parseInt(onlyIdx)];
+                sel = one ? [one] : [];
+            } else {
+                const cbs = document.querySelectorAll('.cd-order-cb:checked');
+                if (cbs.length === 0) return alert('حدد أوردراً أو أكثر للطباعة');
+                sel = Array.from(cbs).map(cb => ordersData[parseInt(cb.dataset.idx)]).filter(Boolean);
+            }
+            if (sel.length === 0) return alert('لا توجد أوردرات للطباعة');
+            document.getElementById('bp-count').innerText = sel.length;
+            document.getElementById('bulk-printable-area').innerHTML = sel.map(o => buildSingleInvoiceHTML(o)).join('');
+            const bpm = document.getElementById('modal-bulk-print'); if (bpm) bpm.style.zIndex = '70';
+            openModal('modal-bulk-print');
         }
         function receiveSelectedCourierOrders() {
             const cbs = document.querySelectorAll('.cd-order-cb:checked');
@@ -2950,6 +2970,7 @@
             const selected = Array.from(cbs).map(cb => ordersData[parseInt(cb.dataset.idx)]);
             document.getElementById('bp-count').innerText = selected.length;
             document.getElementById('bulk-printable-area').innerHTML = selected.map(o => buildSingleInvoiceHTML(o)).join('');
+            const _bpModal = document.getElementById('modal-bulk-print'); if (_bpModal) _bpModal.style.zIndex = '';
             openModal('modal-bulk-print');
         }
         function bulkDeleteSelectedOrders() {
