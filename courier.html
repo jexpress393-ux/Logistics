@@ -212,21 +212,21 @@
             html, body { height: auto !important; min-height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; }
             header, #main-sidebar, main, nav, #modals-container, #mobile-sidebar-backdrop, #jet-cloud-preloader, #jet-sync-badge, .modal-backdrop, .no-print { display: none !important; }
             #print-mount-root { display: block !important; position: static !important; width: 100% !important; background: white !important; }
-            /* (طباعة كشف العهدة) الجدول كله على عرض الورقة من غير قص أعمدة */
-            #custody-printable-sheet { border: 0 !important; border-radius: 0 !important; padding: 0 !important; box-shadow: none !important; }
-            #custody-printable-sheet .table-responsive-scroll { overflow: visible !important; }
-            #custody-printable-sheet table { width: 100% !important; table-layout: fixed !important; font-size: 8.5px !important; white-space: normal !important; }
-            #custody-printable-sheet th, #custody-printable-sheet td { padding: 3px 4px !important; word-break: break-word !important; vertical-align: top !important; line-height: 1.3 !important; }
-            #custody-printable-sheet thead th { font-size: 8.5px !important; line-height: 1.25 !important; }
-            #custody-printable-sheet th:nth-child(1), #custody-printable-sheet td:nth-child(1) { width: 12% !important; }
-            #custody-printable-sheet th:nth-child(2), #custody-printable-sheet td:nth-child(2) { width: 17% !important; }
-            #custody-printable-sheet th:nth-child(3), #custody-printable-sheet td:nth-child(3) { width: 13% !important; }
-            #custody-printable-sheet th:nth-child(4), #custody-printable-sheet td:nth-child(4) { width: 13% !important; }
-            #custody-printable-sheet th:nth-child(5), #custody-printable-sheet td:nth-child(5) { width: 10% !important; }
-            #custody-printable-sheet th:nth-child(6), #custody-printable-sheet td:nth-child(6) { width: 8% !important; }
-            #custody-printable-sheet th:nth-child(7), #custody-printable-sheet td:nth-child(7) { width: 8% !important; }
-            #custody-printable-sheet th:nth-child(8), #custody-printable-sheet td:nth-child(8) { width: 9% !important; }
-            #custody-printable-sheet th:nth-child(9), #custody-printable-sheet td:nth-child(9) { width: 10% !important; }
+            /* (طباعة كشف العهدة) الجدول كله على عرض الورقة من غير قص أعمدة
+               ملاحظة: نسخة الطباعة بتتحط جوه #print-mount-root من غير الغلاف، فالقواعد بتستهدفها هي */
+            #print-mount-root .table-responsive-scroll { overflow: visible !important; }
+            #print-mount-root table { width: 100% !important; table-layout: fixed !important; font-size: 8.5px !important; white-space: normal !important; }
+            #print-mount-root th, #print-mount-root td { padding: 3px 4px !important; word-break: break-word !important; vertical-align: top !important; line-height: 1.3 !important; }
+            #print-mount-root thead th { font-size: 8.5px !important; line-height: 1.25 !important; }
+            #print-mount-root th:nth-child(1), #print-mount-root td:nth-child(1) { width: 12% !important; }
+            #print-mount-root th:nth-child(2), #print-mount-root td:nth-child(2) { width: 17% !important; }
+            #print-mount-root th:nth-child(3), #print-mount-root td:nth-child(3) { width: 13% !important; }
+            #print-mount-root th:nth-child(4), #print-mount-root td:nth-child(4) { width: 13% !important; }
+            #print-mount-root th:nth-child(5), #print-mount-root td:nth-child(5) { width: 10% !important; }
+            #print-mount-root th:nth-child(6), #print-mount-root td:nth-child(6) { width: 8% !important; }
+            #print-mount-root th:nth-child(7), #print-mount-root td:nth-child(7) { width: 8% !important; }
+            #print-mount-root th:nth-child(8), #print-mount-root td:nth-child(8) { width: 9% !important; }
+            #print-mount-root th:nth-child(9), #print-mount-root td:nth-child(9) { width: 10% !important; }
         }
 
         /* ===== (11) قوائم منسدلة داخل الصفحة بدل قائمة الموبايل ===== */
@@ -253,7 +253,7 @@
     </style>
     <!-- (حماية النسخة) أي نسخة قديمة من الصفحة تجيب أحدث نسخة لوحدها -->
     <script>
-    window.JET_BUILD = '115';
+    window.JET_BUILD = '116';
     window.jetProbeBuild = function () {
         try {
             fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' }).then(function (r) {
