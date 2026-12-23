@@ -3213,6 +3213,8 @@
 
         function jetRefreshKPIsOnly() {
             try { jetApplyKPIValues(getOperatingFinancials()); } catch (e) { }
+            // (إصلاح عهدة المناديب) كارت الرئيسية والقايمة لازم يتحركوا مع بعض: بعد أي حفظ بنعيد رسم قايمة المناديب كمان
+            try { renderCouriers(); } catch (e) { }
         }
 
         function renderTreasuryAndKPIs() {
