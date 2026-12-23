@@ -523,6 +523,7 @@
                     <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
                         <div class="flex justify-between items-start"><div><span class="text-xs font-bold text-slate-400">إجمالي التحصيلات (عهدة المناديب)</span><h3 id="kpi-total-cod" class="text-xl sm:text-2xl font-black text-slate-900 mt-1">0 ج.م</h3></div><div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg"><i class="fa-solid fa-sack-dollar"></i></div></div>
                         <div class="mt-3 text-[11px] text-blue-600 font-bold flex justify-between"><span>موزعة مع المناديب</span><button onclick="switchTab('tab-couriers', document.getElementById('nav-btn-couriers'))" class="underline">تقفيل العهدة &larr;</button></div>
+                        <div id="kpi-unassigned-cod" style="display:none" class="mt-1 text-[11px] font-bold text-amber-600"></div>
                     </div>
                     <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
                         <div class="flex justify-between items-start"><div><span class="text-xs font-bold text-slate-400">مستحقات التجار (جاهزة للتوريد)</span><h3 id="kpi-merchant-dues" class="text-xl sm:text-2xl font-black text-amber-600 mt-1">0 ج.م</h3></div><div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg"><i class="fa-solid fa-scale-balanced"></i></div></div>
@@ -2351,6 +2352,32 @@
         // =========================================================================
         // 3. المناديب
         // =========================================================================
+        // (إصلاح عهدة المناديب) مصدر واحد للرقمين: كارت الرئيسية وقايمة المناديب.
+        // نفس الفلتر بالحرف (كل شحنة لسه عهدتها ما اتقفلتش)، والفرق بس في توزيعها على المناديب.
+        function jetCourierCashBuckets_() {
+            const norm = v => String(v || '').trim().replace(/\s+/g, ' ');
+            const byName = {};
+            let unassigned = 0, unassignedCount = 0, total = 0;
+            const known = {};
+            (couriersData || []).forEach(c => { const n = norm(c.name); if (n) known[n] = true; });
+            (ordersData || []).forEach(o => {
+                if (!o || o.settledCourier) return;
+                const cash = parseFloat(o.paid) || 0;
+                total += cash;
+                if (!cash) return;
+                const nm = norm(o.courier);
+                if (nm && known[nm]) { byName[nm] = (byName[nm] || 0) + cash; return; }
+                // اسم مش مطابق: بنجرّب المستخدم أو الكود بتاع المندوب (لو الاسم اتغيّر بعد إنشاء الشحنة)
+                const hit = (couriersData || []).find(c =>
+                    (norm(c.user) && norm(c.user).toLowerCase() === nm.toLowerCase()) ||
+                    (norm(c.id) && norm(c.id).toUpperCase() === nm.toUpperCase())
+                );
+                if (hit) { const k = norm(hit.name); byName[k] = (byName[k] || 0) + cash; return; }
+                unassigned += cash; unassignedCount++;
+            });
+            return { byName: byName, unassigned: unassigned, unassignedCount: unassignedCount, total: total };
+        }
+
         function renderCouriers() {
             const grid = document.getElementById('couriers-grid');
             if (couriersData.length === 0) {
@@ -2358,9 +2385,10 @@
                 document.getElementById('badge-couriers').innerText = 0;
                 updateSelectedCouriersCount(); return;
             }
+            jetCourierCashMap_ = jetCourierCashBuckets_();
             grid.innerHTML = couriersData.map((c, idx) => {
                 const activeOrders = ordersData.filter(o => o.courier === c.name && !o.settledCourier);
-                const cash = activeOrders.reduce((s, o) => s + (parseFloat(o.paid) || 0), 0);
+                const cash = jetCourierCashMap_ ? (jetCourierCashMap_.byName[String(c.name || '').trim()] || 0) : activeOrders.reduce((s, o) => s + (parseFloat(o.paid) || 0), 0);
                 const comm = activeOrders.filter(o => String(o.status).includes('تم التسليم') || String(o.status).includes('مرتجع')).reduce((s, o) => s + (parseFloat(o.courierComm) || 0), 0);
                 const returnsCount = activeOrders.filter(o => String(o.status).includes('مرتجع')).length;
                 const waLink = buildWhatsAppLink(c.phone, `مرحباً ${c.name}، معك إدارة ${companyProfile.name}`);
@@ -2714,6 +2742,7 @@
             if (!renderAll._notifBoot) { renderAll._notifBoot = true; try { refreshNotifications(); } catch (e) {} }
         }
 
+        let jetCourierCashMap_ = null;
         let ordersPage = 1;
         let ordersPerPage = 20;   /* عدد الشحنات في الصفحة - الافتراضي 20 */
         function ordersSetPageSize(v) {
@@ -3149,6 +3178,18 @@
             const ezCount = ordersData.filter(o => o.source === 'EasyOrder' || o.source === 'WooCommerce').length;
 
             document.getElementById('kpi-total-cod').innerText = finStats.totalCouriersCash.toLocaleString() + ' ج.م';
+            try {
+                const jetBuckets = jetCourierCashBuckets_();
+                const jetUn = document.getElementById('kpi-unassigned-cod');
+                if (jetUn) {
+                    if (jetBuckets.unassigned > 0) {
+                        jetUn.style.display = '';
+                        jetUn.innerText = 'غير موزّع على مندوب: ' + jetBuckets.unassigned.toLocaleString() + ' ج.م (' + jetBuckets.unassignedCount + ' شحنة) — لازم يتعيّن مندوب أو تتقفل من قسم المناديب';
+                    } else {
+                        jetUn.style.display = 'none';
+                    }
+                }
+            } catch (e) { }
             document.getElementById('kpi-merchant-dues').innerText = finStats.totalMerchantsDues.toLocaleString() + ' ج.م';
             document.getElementById('kpi-company-profit').innerText = currentWithdrawableProfit.toLocaleString() + ' ج.م';
             document.getElementById('kpi-shopify-orders').innerText = (egwCount + shpCount + ezCount) + ' أوردر';
