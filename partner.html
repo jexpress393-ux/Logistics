@@ -1015,7 +1015,7 @@
 
         function calcOrderCompanyNet(o) {
             const st = String(o.status || '').trim();
-            if (st === 'تم الإلغاء') return { cod: 0, companyNet: 0 };
+            if (st === 'تم الإلغاء' || st === 'تم الإلغاء وسيتم الإرجاع للتاجر') return { cod: 0, companyNet: 0 };
             const prodPrice = parseFloat(o.prodPrice) || 0, fee = parseFloat(o.fee) || 0, packFee = parseFloat(o.packFee) || 0, paid = parseFloat(o.paid) || 0, comm = parseFloat(o.courierComm) || 20;
             const cod = prodPrice + fee, effectiveFee = fee + packFee;
 
@@ -1135,7 +1135,7 @@
                         if (st.includes('تم التسليم')) { delivOrd++; grossCol += calc.cod; grossRev += calc.companyNet; }
                         else if (st === 'تم الشحن مع المندوب') { actOrd++; }
                         else if (['جديد', 'قيد التأكيد', 'جاهز للشحن'].includes(st)) { newOrd++; }
-                        else if (st.includes('مرتجع') || st === 'تم الإلغاء' || st === 'مؤجل') {
+                        else if (st.includes('مرتجع') || st === 'تم الإلغاء' || st === 'تم الإلغاء وسيتم الإرجاع للتاجر' || st === 'مؤجل') {
                             retOrd++;
                             if (st.includes('مرتجع')) { grossCol += calc.cod; grossRev += calc.companyNet; }
                         }
