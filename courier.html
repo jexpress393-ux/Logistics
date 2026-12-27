@@ -1504,6 +1504,10 @@
                             <a href="https://wa.me/2${o.phone}?text=${encodeURIComponent(waClientMsg)}" target="_blank" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-center flex items-center justify-center gap-1"><i class="fa-brands fa-whatsapp text-sm"></i><span>واتساب</span></a>
                             <a href="${mapsUrl}" target="_blank" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-center flex items-center justify-center gap-1"><i class="fa-solid fa-map-location-dot text-brand"></i><span>الخريطة</span></a>
                         </div>
+                        ${o.altPhone ? `<div class="grid grid-cols-2 gap-2 mt-2">
+                            <a href="tel:${o.altPhone}" class="py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 font-black text-center flex items-center justify-center gap-1"><i class="fa-solid fa-phone-volume"></i><span>مكالمة احتياطية</span></a>
+                            <a href="https://wa.me/2${o.altPhone}?text=${encodeURIComponent(waClientMsg)}" target="_blank" class="py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-black text-center flex items-center justify-center gap-1"><i class="fa-brands fa-whatsapp text-sm"></i><span>واتساب احتياطي</span></a>
+                        </div>` : ''}
                     </div>
 
                     <!-- أزرار تنفيذ الحالة الفورية -->
