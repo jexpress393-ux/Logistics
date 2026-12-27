@@ -1304,6 +1304,7 @@
         function syncWarehouseStockForOrder(order, newStatus) {
             const shipStates = ['جاهز للشحن', 'تم الشحن مع المندوب', 'تم التسليم', 'تم التسليم جزئي'];
             const returnStates = ['مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء'];
+            const preShipStates = ['جديد', 'قيد التأكيد', 'مؤجل'];
             const analysis = analyzeOrderItemsSmart(order.items);
             let totalPackFee = 0, matchedAny = false;
 
@@ -1321,14 +1322,14 @@
                     matchedAny = true;
                     if (stockItem.packFee > 0) totalPackFee += parseFloat(stockItem.packFee);
                     if (shipStates.includes(newStatus) && !order.stockDeducted) stockItem.stock = Math.max(0, stockItem.stock - qtyEff);
-                    else if (returnStates.includes(newStatus) && order.stockDeducted) stockItem.stock += qtyEff;
+                    else if ((returnStates.includes(newStatus) || preShipStates.includes(newStatus)) && order.stockDeducted) stockItem.stock += qtyEff;
                 }
             }
 
             if (matchedAny) {
                 order.packFee = totalPackFee;
                 if (shipStates.includes(newStatus) && !order.stockDeducted) order.stockDeducted = true;
-                else if (returnStates.includes(newStatus) && order.stockDeducted) order.stockDeducted = false;
+                else if ((returnStates.includes(newStatus) || preShipStates.includes(newStatus)) && order.stockDeducted) order.stockDeducted = false;
             } else {
                 order.packFee = 0;
             }
