@@ -977,7 +977,7 @@
         }
 
         function getOrderCod(o) {
-            if (o.status === 'تم الإلغاء') return 0;
+            if (o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر') return 0;
             return (parseFloat(o.prodPrice) || 0) + (parseFloat(o.fee) || 0);
         }
 
