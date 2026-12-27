@@ -1103,7 +1103,7 @@
             FIN_DB:  "https://script.google.com/macros/s/AKfycbzfXkrG5LJlMlCDtDPu4DDlSHyXMnQTksLYZA7Mq78Hu-XHBIJk3MAst2pdRf0jUhkNbg/exec"
         };
 
-        const ALL_STATUSES = ["جديد", "قيد التأكيد", "جاهز للشحن", "تم الشحن مع المندوب", "تم التسليم", "تم التسليم جزئي", "مؤجل", "تم الإلغاء", "مرتجع وتم دفع الشحن", "مرتجع ولم يدفع الشحن"];
+        const ALL_STATUSES = ["جديد", "قيد التأكيد", "جاهز للشحن", "تم الشحن مع المندوب", "تم التسليم", "تم التسليم جزئي", "مؤجل", "تم الإلغاء", "تم الإلغاء وسيتم الإرجاع للتاجر", "مرتجع وتم دفع الشحن", "مرتجع ولم يدفع الشحن"];
 
         const EXACT_JET_SVG_LOGO = `<svg viewBox="0 0 1000 1000" class="w-full h-full object-contain" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -2065,7 +2065,7 @@
         // المحرك المالي الموحد
         // =========================================================================
         function calcOrderFinancials(o) {
-            if (o.status === 'تم الإلغاء') return { totalCod: 0, effectiveFee: 0, netMerchant: 0, companyNet: 0 };
+            if (o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر') return { totalCod: 0, effectiveFee: 0, netMerchant: 0, companyNet: 0 };
             const totalCod = (parseFloat(o.prodPrice) || 0) + (parseFloat(o.fee) || 0);
             const effectiveFee = (parseFloat(o.fee) || 0) + (parseFloat(o.packFee) || 0);
             if (o.status === 'مرتجع وتم دفع الشحن') return { totalCod, effectiveFee, netMerchant: (o.paid - o.fee), companyNet: (o.paid - o.courierComm) };
@@ -2086,8 +2086,8 @@
             ordersData.forEach(o => {
                 const fin = calcOrderFinancials(o);
                 if (!o.settledCourier) totalCouriersCash += (parseFloat(o.paid) || 0);
-                if (!o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن'].includes(o.status)) totalMerchantsDues += fin.netMerchant;
-                if (['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن'].includes(o.status)) earnedProfitFromOrders += fin.companyNet;
+                if (!o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)) totalMerchantsDues += fin.netMerchant;
+                if (['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)) earnedProfitFromOrders += fin.companyNet;
             });
 
             const operatingExpenses = expensesData.filter(e => e.category !== 'توزيعات أرباح شركاء' && e.category !== 'مسحوبات أرباح').reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
@@ -2209,7 +2209,7 @@
         // 2. التجار
         // =========================================================================
         function calcMerchantBalance(storeName) {
-            return ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن'].includes(o.status)).reduce((sum, o) => sum + calcOrderFinancials(o).netMerchant, 0);
+            return ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)).reduce((sum, o) => sum + calcOrderFinancials(o).netMerchant, 0);
         }
 
         function renderMerchants() {
@@ -2319,11 +2319,11 @@
             document.getElementById('ms-date').innerText = getFormattedNow();
             // الأوردرات اللي تم توريدها خلاص مابقتش تظهر في قائمة التحصيل (السجلات نفسها بتفضل في الشيت)
             // فاتورة التوريد بتحسب الحالات الأربعة بس (زي رصيد التاجر بالظبط): تم التسليم، تسليم جزئي، مرتجع (دفع/لم يدفع)
-            const msOutstanding = ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن'].includes(o.status));
+            const msOutstanding = ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status));
             document.getElementById('ms-orders-tbody').innerHTML = (msOutstanding.length === 0 ? [{ __empty: true }] : msOutstanding).map(o => {
                 if (o.__empty) return `<tr><td colspan="10" class="p-6 text-center text-emerald-700 font-bold bg-emerald-50/40">لا توجد أوردرات مستحقة على هذا التاجر — كل الأوردرات تم توريدها ✓</td></tr>`;
                 const realIdx = ordersData.indexOf(o), fin = calcOrderFinancials(o);
-                return `<tr class="${o.settledMerchant ? 'bg-slate-100 opacity-60' : ''}"><td class="p-2 no-print"><input type="checkbox" class="ms-order-cb w-4 h-4 accent-purple-600" data-idx="${realIdx}" ${!o.settledMerchant ? 'checked' : 'disabled'} onchange="recalcMerchantSheetSummary()"></td><td class="p-2 font-black">#${o.awb} ${getSourceBadgeHTML(o.source)}</td><td class="p-2 font-bold">${o.recipient} (${o.gov})</td><td class="p-2">${o.prodPrice} ج.م</td><td class="p-2">${o.status === 'تم الإلغاء' ? 0 : o.fee} ج.م</td><td class="p-2 font-bold">${fin.totalCod} ج.م</td><td class="p-2 font-bold text-blue-700">${o.paid} ج.م</td><td class="p-2 font-bold">${o.status}</td><td class="p-2 font-black text-emerald-700">${fin.netMerchant} ج.م</td><td class="p-2 font-bold">${o.settledMerchant ? 'تم التوريد ✓' : 'قيد التوريد'}</td></tr>`;
+                return `<tr class="${o.settledMerchant ? 'bg-slate-100 opacity-60' : ''}"><td class="p-2 no-print"><input type="checkbox" class="ms-order-cb w-4 h-4 accent-purple-600" data-idx="${realIdx}" ${!o.settledMerchant ? 'checked' : 'disabled'} onchange="recalcMerchantSheetSummary()"></td><td class="p-2 font-black">#${o.awb} ${getSourceBadgeHTML(o.source)}</td><td class="p-2 font-bold">${o.recipient} (${o.gov})</td><td class="p-2">${o.prodPrice} ج.م</td><td class="p-2">${o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 0 : o.fee} ج.م</td><td class="p-2 font-bold">${fin.totalCod} ج.م</td><td class="p-2 font-bold text-blue-700">${o.paid} ج.م</td><td class="p-2 font-bold">${o.status}</td><td class="p-2 font-black text-emerald-700">${fin.netMerchant} ج.م</td><td class="p-2 font-bold">${o.settledMerchant ? 'تم التوريد ✓' : 'قيد التوريد'}</td></tr>`;
             }).join('');
             recalcMerchantSheetSummary(); openModal('modal-merchant-sheet');
         }
@@ -2905,7 +2905,7 @@
         function buildOrderRowHTML(o, realIdx) {
 
                 const fin = calcOrderFinancials(o), itemAnalysis = analyzeOrderItemsSmart(o.items);
-                const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' ? 'bg-rose-100 text-rose-800 border-rose-300' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-blue-50 text-blue-800 border-blue-200';
+                const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 'bg-rose-100 text-rose-800 border-rose-300' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-blue-50 text-blue-800 border-blue-200';
                 const courierOptions = [`<option value="بدون مندوب" ${o.courier === 'بدون مندوب' ? 'selected' : ''}>-- بدون مندوب --</option>`].concat(couriersData.map(c => `<option value="${c.name}" ${c.name === o.courier ? 'selected' : ''}>${c.name}</option>`)).join('');
                 const statusOptions = ALL_STATUSES.map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('');
                 const waClientLink = buildWhatsAppLink(o.phone, `مرحباً ${o.recipient}، بخصوص أوردر ${o.merchant} بوليصة #${o.awb} عبر ${companyProfile.name}`);
@@ -2918,7 +2918,7 @@
                     <td class="py-2.5 px-2.5"><span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md font-bold text-[11px]">${o.gov}</span></td>
                     <td class="py-2.5 px-2.5"><button onclick="openProductNotesModal(${realIdx})" class="font-bold text-slate-800 hover:text-orange-600 underline flex items-center gap-1.5 text-right"><span class="max-w-[185px] truncate inline-block align-bottom">${itemAnalysis.cleanDisplay}</span><span class="text-[10px] px-1.5 py-0.5 bg-orange-100 text-orange-800 rounded font-black flex-shrink-0">${itemAnalysis.totalPieces} ق</span>${o.notes ? `<i class="fa-solid fa-comment-dots text-amber-500 text-xs flex-shrink-0"></i>` : ''}</button></td>
                     <td class="py-2.5 px-2.5 font-bold text-slate-700">${o.prodPrice} ج.م</td>
-                    <td class="py-2.5 px-2.5"><div class="flex items-center gap-1"><input type="number" value="${o.status === 'تم الإلغاء' ? 0 : o.fee}" onchange="ordersData[${realIdx}].fee=parseFloat(this.value)||0; pushToOpsDB();" class="w-14 p-1 border rounded-lg text-center font-black text-amber-800 bg-amber-50/50">${o.packFee > 0 ? `<span class="text-[10px] px-1 bg-orange-50 text-orange-700 rounded border">+${o.packFee}</span>` : ''}${o.showShipInv === false ? `<span class="text-[10px] px-1 bg-emerald-100 text-emerald-800 rounded font-bold">مجاني بالفاتورة</span>` : ''}</div></td>
+                    <td class="py-2.5 px-2.5"><div class="flex items-center gap-1"><input type="number" value="${o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 0 : o.fee}" onchange="ordersData[${realIdx}].fee=parseFloat(this.value)||0; pushToOpsDB();" class="w-14 p-1 border rounded-lg text-center font-black text-amber-800 bg-amber-50/50">${o.packFee > 0 ? `<span class="text-[10px] px-1 bg-orange-50 text-orange-700 rounded border">+${o.packFee}</span>` : ''}${o.showShipInv === false ? `<span class="text-[10px] px-1 bg-emerald-100 text-emerald-800 rounded font-bold">مجاني بالفاتورة</span>` : ''}</div></td>
                     <td class="py-2.5 px-2.5 font-black text-slate-900">${fin.totalCod} ج.م</td>
                     <td class="py-2.5 px-2.5"><input type="number" value="${o.paid}" onchange="ordersData[${realIdx}].paid=parseFloat(this.value)||0; pushToOpsDB();" class="w-16 p-1 border border-emerald-300 rounded-lg text-center font-black text-emerald-700 bg-emerald-50/40"></td>
                     <td class="py-2.5 px-2.5 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${fin.netMerchant} ج.م</td>
@@ -3007,7 +3007,7 @@
                     <div><span class="text-slate-400 text-[10px]">ملاحظات: </span><strong class="text-amber-800">${o.notes || 'لا توجد ملاحظات'}</strong></div>
                 </div>
                 <div class="border-2 border-slate-900 rounded-lg overflow-hidden">
-                    ${showDetails ? `<div class="divide-y bg-slate-50 p-2 space-y-1"><div class="flex justify-between"><span>سعر المنتج:</span><strong>${o.prodPrice} ج.م</strong></div><div class="flex justify-between pt-1"><span>مصاريف الشحن:</span><strong>${o.status === 'تم الإلغاء' ? 0 : o.fee} ج.م</strong></div></div>` : `<div class="bg-emerald-50 text-emerald-900 p-2 space-y-1 border-b"><div class="flex justify-between"><span>قيمة الطلب:</span><strong>${fin.totalCod} ج.م</strong></div><div class="flex justify-between font-black text-emerald-700"><span>مصاريف الشحن:</span><span>شحن مجاني (0 ج.م)</span></div></div>`}
+                    ${showDetails ? `<div class="divide-y bg-slate-50 p-2 space-y-1"><div class="flex justify-between"><span>سعر المنتج:</span><strong>${o.prodPrice} ج.م</strong></div><div class="flex justify-between pt-1"><span>مصاريف الشحن:</span><strong>${o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 0 : o.fee} ج.م</strong></div></div>` : `<div class="bg-emerald-50 text-emerald-900 p-2 space-y-1 border-b"><div class="flex justify-between"><span>قيمة الطلب:</span><strong>${fin.totalCod} ج.م</strong></div><div class="flex justify-between font-black text-emerald-700"><span>مصاريف الشحن:</span><span>شحن مجاني (0 ج.م)</span></div></div>`}
                     <div class="bg-slate-900 text-white p-2 flex justify-between items-center"><span class="font-bold">الإجمالي النهائي المطلوب:</span><strong class="text-base font-black text-amber-400">${fin.totalCod} ج.م</strong></div>
                 </div>
                 <div class="text-center pt-1 border-t">
@@ -3101,7 +3101,7 @@
             if (newStatus === 'تم التسليم') o.paid = total;
             else if (newStatus === 'تم التسليم جزئي' && !skipPush) { const part = prompt('المبلغ المدفوع فعلياً:', o.paid || (total / 2)); if (part !== null) o.paid = parseFloat(part) || 0; }
             else if (newStatus === 'مرتجع وتم دفع الشحن') o.paid = parseFloat(o.fee) || 0;
-            else if (newStatus === 'مرتجع ولم يدفع الشحن' || newStatus === 'تم الإلغاء') { o.paid = 0; if (newStatus === 'تم الإلغاء') o.fee = 0; }
+            else if (newStatus === 'مرتجع ولم يدفع الشحن' || newStatus === 'تم الإلغاء' || newStatus === 'تم الإلغاء وسيتم الإرجاع للتاجر') { o.paid = 0; if (newStatus === 'تم الإلغاء' || newStatus === 'تم الإلغاء وسيتم الإرجاع للتاجر') o.fee = 0; }
             recordOrderTimestamp(o, newStatus); syncWarehouseStockForOrder(o, newStatus);
             if (!skipPush) { pushToOpsDB(); }
         }
@@ -3199,7 +3199,7 @@
             document.getElementById('stat-new-orders').innerText = ordersData.filter(o => ['جديد', 'قيد التأكيد', 'جاهز للشحن'].includes(o.status)).length;
             document.getElementById('stat-shipped-orders').innerText = ordersData.filter(o => o.status === 'تم الشحن مع المندوب').length;
             document.getElementById('stat-delivered-orders').innerText = ordersData.filter(o => String(o.status).includes('تم التسليم')).length;
-            document.getElementById('stat-postponed-orders').innerText = ordersData.filter(o => ['مؤجل', 'تم الإلغاء'].includes(o.status)).length;
+            document.getElementById('stat-postponed-orders').innerText = ordersData.filter(o => ['مؤجل', 'تم الإلغاء', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)).length;
             document.getElementById('stat-returned-orders').innerText = ordersData.filter(o => String(o.status).includes('مرتجع')).length;
 
             document.getElementById('tr-current-profit').innerText = currentWithdrawableProfit.toLocaleString() + ' ج.م';
@@ -3464,10 +3464,10 @@
             const st = document.getElementById('ord-status').value, total = parseFloat(document.getElementById('ord-cod').value) || 0, fee = parseFloat(document.getElementById('ord-fee').value) || 0;
             if (st === 'تم التسليم') document.getElementById('ord-paid').value = total;
             else if (st === 'مرتجع وتم دفع الشحن') document.getElementById('ord-paid').value = fee;
-            else if (st === 'مرتجع ولم يدفع الشحن' || st === 'تم الإلغاء') document.getElementById('ord-paid').value = 0;
+            else if (st === 'مرتجع ولم يدفع الشحن' || st === 'تم الإلغاء' || st === 'تم الإلغاء وسيتم الإرجاع للتاجر') document.getElementById('ord-paid').value = 0;
         }
         function saveOrderModal() {
-            const editIdx = parseInt(document.getElementById('ord-edit-idx').value), merchant = document.getElementById('ord-merchant').value || 'عميل مباشر', recipient = document.getElementById('ord-recipient').value.trim(), phone = document.getElementById('ord-phone').value.trim() || '01000000000', gov = document.getElementById('ord-gov').value, address = document.getElementById('ord-address').value.trim(), items = document.getElementById('ord-items').value.trim() || 'طرد شحن', status = document.getElementById('ord-status').value, prodPrice = parseFloat(document.getElementById('ord-prod-price').value) || 0, fee = status === 'تم الإلغاء' ? 0 : (parseFloat(document.getElementById('ord-fee').value) || 0), paid = parseFloat(document.getElementById('ord-paid').value) || 0, courier = document.getElementById('ord-courier').value, courierComm = parseFloat(document.getElementById('ord-courier-comm').value) || 20, notes = document.getElementById('ord-notes').value.trim(), showShipInv = !document.getElementById('ord-free-ship-promo').checked;
+            const editIdx = parseInt(document.getElementById('ord-edit-idx').value), merchant = document.getElementById('ord-merchant').value || 'عميل مباشر', recipient = document.getElementById('ord-recipient').value.trim(), phone = document.getElementById('ord-phone').value.trim() || '01000000000', gov = document.getElementById('ord-gov').value, address = document.getElementById('ord-address').value.trim(), items = document.getElementById('ord-items').value.trim() || 'طرد شحن', status = document.getElementById('ord-status').value, prodPrice = parseFloat(document.getElementById('ord-prod-price').value) || 0, fee = (status === 'تم الإلغاء' || status === 'تم الإلغاء وسيتم الإرجاع للتاجر') ? 0 : (parseFloat(document.getElementById('ord-fee').value) || 0), paid = parseFloat(document.getElementById('ord-paid').value) || 0, courier = document.getElementById('ord-courier').value, courierComm = parseFloat(document.getElementById('ord-courier-comm').value) || 20, notes = document.getElementById('ord-notes').value.trim(), showShipInv = !document.getElementById('ord-free-ship-promo').checked;
             if (!recipient) return alert('يرجى إدخال اسم المستلم');
             const nowStr = getFormattedNow();
             if (editIdx > -1 && ordersData[editIdx]) {
