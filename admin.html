@@ -1988,7 +1988,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="no-print p-4 border-t bg-slate-50 flex flex-wrap justify-between items-center gap-2"><button onclick="printElement('merchant-invoice-printable')" class="px-4 py-2.5 bg-slate-900 text-white rounded-xl font-bold"><i class="fa-solid fa-file-pdf text-rose-400 ml-1"></i> طباعة الفاتورة PDF</button><div class="flex gap-2"><button onclick="closeModal('modal-merchant-sheet')" class="px-4 py-2.5 bg-slate-200 rounded-xl font-bold">إغلاق</button><button onclick="settleSelectedMerchantOrders()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow">تأكيد توريد المحدد</button></div></div>
+                    <div class="no-print p-4 border-t bg-slate-50 flex flex-wrap justify-between items-center gap-2"><button onclick="printElement('merchant-invoice-printable')" class="px-4 py-2.5 bg-slate-900 text-white rounded-xl font-bold"><i class="fa-solid fa-file-pdf text-rose-400 ml-1"></i> طباعة الفاتورة PDF</button><button onclick="jetExportToExcel('merchant-invoice-printable', 'فاتورة-تاجر-' + jetExcelDateStamp_() + '.xlsx')" class="px-4 py-2.5 bg-emerald-600 text-white rounded-xl font-bold"><i class="fa-solid fa-file-excel ml-1"></i> التصدير إلى إكسيل</button><div class="flex gap-2"><button onclick="closeModal('modal-merchant-sheet')" class="px-4 py-2.5 bg-slate-200 rounded-xl font-bold">إغلاق</button><button onclick="settleSelectedMerchantOrders()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow">تأكيد توريد المحدد</button></div></div>
                 </div>
             </div>
 
@@ -2025,7 +2025,7 @@
                         </div>
                     </div>
                     <div id="custody-print-sheet" style="display:none"></div>
-                    <div class="p-4 border-t bg-slate-50 flex flex-wrap justify-end gap-2"><button onclick="closeModal('modal-courier-details')" class="px-4 py-2 bg-slate-200 rounded-xl font-bold">إلغاء</button><button onclick="printCustodyInvoices()" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl font-black shadow flex items-center gap-2"><i class="fa-solid fa-print"></i> طباعة كشف العهدة</button><button onclick="receiveSelectedCourierOrders()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow">استلام المحدد بالفرع وتحديث العهدة</button></div>
+                    <div class="p-4 border-t bg-slate-50 flex flex-wrap justify-end gap-2"><button onclick="closeModal('modal-courier-details')" class="px-4 py-2 bg-slate-200 rounded-xl font-bold">إلغاء</button><button onclick="printCustodyInvoices()" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl font-black shadow flex items-center gap-2"><i class="fa-solid fa-print"></i> طباعة كشف العهدة</button><button onclick="jetExportCustodyExcel()" class="px-4 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow flex items-center gap-2"><i class="fa-solid fa-file-excel"></i> التصدير إلى إكسيل</button><button onclick="receiveSelectedCourierOrders()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black shadow">استلام المحدد بالفرع وتحديث العهدة</button></div>
                 </div>
             </div>
 
@@ -3510,6 +3510,171 @@
                 if (img.complete) return Promise.resolve();
                 return new Promise(res => { img.onload = img.onerror = () => res(); });
             }));
+        }
+
+        
+        // =========================================================================
+        // (التصدير إلى إكسيل) بيحوّل نفس بيانات الكشف/الفاتورة لملف Excel .xlsx
+        // من غير أي مكتبة خارجية ومن غير أي تغيير في البيانات أو الحسابات
+        // =========================================================================
+        function jetExcelDateStamp_() {
+            const d = new Date();
+            const p = n => String(n).padStart(2, '0');
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+        }
+
+        function jetXlsxEsc_(s) {
+            return String(s === undefined || s === null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+        }
+
+        function jetXlsxCol_(i) {
+            let s = '';
+            i = i + 1;
+            while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); }
+            return s;
+        }
+
+        function jetXlsxSheetXml_(rows) {
+            let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetData>';
+            rows.forEach(function (cells, r) {
+                if (!cells || !cells.length) return;
+                xml += '<row r="' + (r + 1) + '">';
+                cells.forEach(function (c, ci) {
+                    const ref = jetXlsxCol_(ci) + (r + 1);
+                    const v = String(c.t === undefined ? '' : c.t);
+                    const num = v !== '' && /^-?\d+(\.\d+)?$/.test(v) && c.h !== true;
+                    if (num) xml += '<c r="' + ref + '"><v>' + v + '</v></c>';
+                    else xml += '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + jetXlsxEsc_(v) + '</t></is></c>';
+                });
+                xml += '</row>';
+            });
+            return xml + '</sheetData></worksheet>';
+        }
+
+        function jetXlsxZip_(files) {
+            const enc = new TextEncoder();
+            const crcTable = (function () {
+                const t = new Uint32Array(256);
+                for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+                return t;
+            })();
+            const crc32 = function (buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+            const chunks = [], central = [];
+            let offset = 0;
+            files.forEach(function (f) {
+                const name = enc.encode(f.name);
+                const data = f.data;
+                const crc = crc32(data);
+                const lh = new Uint8Array(30 + name.length);
+                const dv = new DataView(lh.buffer);
+                dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+                dv.setUint16(8, 0, true); dv.setUint16(10, 0, true); dv.setUint16(12, 0, true);
+                dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+                dv.setUint16(26, name.length, true); dv.setUint16(28, 0, true);
+                lh.set(name, 30);
+                chunks.push(lh, data);
+                const ch = new Uint8Array(46 + name.length);
+                const cv = new DataView(ch.buffer);
+                cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+                cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, 0, true); cv.setUint16(14, 0, true);
+                cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+                cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+                cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, offset, true);
+                ch.set(name, 46);
+                central.push(ch);
+                offset += lh.length + data.length;
+            });
+            const centralSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+            const end = new Uint8Array(22);
+            const ev = new DataView(end.buffer);
+            ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+            ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+            const all = chunks.concat(central); all.push(end);
+            const total = all.reduce(function (s, c) { return s + c.length; }, 0);
+            const out = new Uint8Array(total);
+            let p = 0;
+            all.forEach(function (c) { out.set(c, p); p += c.length; });
+            return out;
+        }
+
+        function jetXlsxBuild_(rows) {
+            const enc = new TextEncoder();
+            const files = [
+                { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>') },
+                { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
+                { name: 'xl/workbook.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="JET" sheetId="1" r:id="rId1"/></sheets></workbook>') },
+                { name: 'xl/_rels/workbook.xml.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>') },
+                { name: 'xl/worksheets/sheet1.xml', data: enc.encode(jetXlsxSheetXml_(rows)) }
+            ];
+            return jetXlsxZip_(files);
+        }
+
+        // بيقرا اللي على الشاشة بالظبط: العنوان، مربعات الملخص، وجداول الأوردرات
+        function jetExcelRowsFromNode_(node) {
+            const rows = [];
+            const push = function (cells) { if (cells && cells.length) rows.push(cells); };
+            const txt = function (el) { return String(el && el.textContent ? el.textContent : '').replace(/\s+/g, ' ').trim(); };
+            Array.from(node.querySelectorAll('h2,h3,h4')).slice(0, 3).forEach(function (h) { const t = txt(h); if (t) push([{ t: t, h: true }]); });
+            Array.from(node.querySelectorAll('p')).slice(0, 3).forEach(function (p) { const t = txt(p); if (t) push([{ t: t }]); });
+            Array.from(node.querySelectorAll('.grid')).forEach(function (g) {
+                const items = Array.from(g.children).filter(function (c) { return c.querySelector('span') && c.querySelector('strong'); });
+                if (items.length < 2) return;
+                push(items.map(function (c) { return { t: txt(c.querySelector('span')) }; }));
+                push(items.map(function (c) { return { t: txt(c.querySelector('strong')) }; }));
+            });
+            Array.from(node.querySelectorAll('table')).forEach(function (tb) {
+                Array.from(tb.querySelectorAll('tr')).forEach(function (tr) {
+                    const cells = [];
+                    Array.from(tr.querySelectorAll('th,td')).forEach(function (cell) {
+                        if (cell.querySelector('input[type=checkbox],button')) return;
+                        cells.push({ t: txt(cell), h: cell.tagName === 'TH' || !!cell.closest('thead') });
+                    });
+                    push(cells);
+                });
+            });
+            return rows;
+        }
+
+        function jetExportToExcel(source, fileName) {
+            try {
+                let node = null;
+                if (typeof source === 'string' && source.trim().charAt(0) === '<') {
+                    node = document.createElement('div');
+                    node.innerHTML = source;
+                } else if (typeof source === 'string') {
+                    node = document.getElementById(source);
+                } else {
+                    node = source;
+                }
+                if (!node) return alert('مفيش بيانات للتصدير');
+                const rows = jetExcelRowsFromNode_(node);
+                if (rows.length < 2) return alert('مفيش بيانات للتصدير');
+                const bytes = jetXlsxBuild_(rows);
+                const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = fileName || ('JET-' + jetExcelDateStamp_() + '.xlsx');
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 1500);
+            } catch (e) {
+                alert('حصل خطأ في التصدير: ' + (e && e.message ? e.message : e));
+            }
+        }
+
+
+        // تصدير عهدة المندوب من نافذة التفاصيل: نفس الأوردرات المحددة اللي بتطبع
+        function jetExportCustodyExcel() {
+            const cbs = document.querySelectorAll('.cd-order-cb:checked');
+            if (cbs.length === 0) return alert('حدد أوردراً أو أكثر للتصدير');
+            const rows = Array.from(cbs).map(cb => ordersData[parseInt(cb.dataset.idx)]).filter(Boolean);
+            if (rows.length === 0) return alert('لا توجد أوردرات للتصدير');
+            const name = String(activeCourierDetailsName || 'مندوب').replace(/\s+/g, '-');
+            jetExportToExcel(buildCustodyPrintSheetHTML(rows), 'عهدة-' + name + '-' + jetExcelDateStamp_() + '.xlsx');
         }
 
         async function printElement(elemId) {
