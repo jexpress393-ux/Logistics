@@ -1148,7 +1148,7 @@
         }
         window.addEventListener('load', function () { setTimeout(jetAutoPush_, 700); jetWatchPushPermission_(); });
 
-        const ALL_STATUSES = ["جديد", "قيد التأكيد", "جاهز للشحن", "تم الشحن مع المندوب", "تم التسليم", "تم التسليم جزئي", "مؤجل", "تم الإلغاء", "مرتجع وتم دفع الشحن", "مرتجع ولم يدفع الشحن"];
+        const ALL_STATUSES = ["جديد", "قيد التأكيد", "جاهز للشحن", "تم الشحن مع المندوب", "تم التسليم", "تم التسليم جزئي", "مؤجل", "تم الإلغاء", "تم الإلغاء وسيتم الإرجاع للتاجر", "مرتجع وتم دفع الشحن", "مرتجع ولم يدفع الشحن"];
 
         function formatWhatsAppNumber(raw) {
             let digits = String(raw || '').replace(/\D/g, '');
@@ -1392,7 +1392,7 @@
         }
 
         function calcOrderFinancials(o) {
-            if (o.status === 'تم الإلغاء') return { totalCod: 0, effectiveFee: 0, netMerchant: 0 };
+            if (o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر') return { totalCod: 0, effectiveFee: 0, netMerchant: 0 };
             const totalCod = (parseFloat(o.prodPrice) || 0) + (parseFloat(o.fee) || 0);
             const effectiveFee = (parseFloat(o.fee) || 0) + (parseFloat(o.packFee) || 0);
             if (o.status === 'مرتجع وتم دفع الشحن') return { totalCod, effectiveFee, netMerchant: (o.paid - o.fee) };
@@ -1948,7 +1948,7 @@
                 if (finalizedStatuses.includes(o.status)) {
                     if (o.settledMerchant) settledTotal += Math.max(0, fin.netMerchant);
                     else { readyBalance += fin.netMerchant; unsettledPaid += parseFloat(o.paid) || 0; unsettledFees += fin.effectiveFee; }
-                } else if (o.status !== 'تم الإلغاء') {
+                } else if (o.status !== 'تم الإلغاء' && o.status !== 'تم الإلغاء وسيتم الإرجاع للتاجر') {
                     pendingValue += Math.max(0, fin.netMerchant);
                 }
             });
@@ -1956,7 +1956,7 @@
             const newCount = myOrders.filter(o => ['جديد', 'قيد التأكيد', 'جاهز للشحن'].includes(o.status)).length;
             const shippedCount = myOrders.filter(o => o.status === 'تم الشحن مع المندوب').length;
             const deliveredCount = myOrders.filter(o => String(o.status).includes('تم التسليم')).length;
-            const postponedCount = myOrders.filter(o => ['مؤجل', 'تم الإلغاء'].includes(o.status)).length;
+            const postponedCount = myOrders.filter(o => ['مؤجل', 'تم الإلغاء', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)).length;
             const returnedCount = myOrders.filter(o => String(o.status).includes('مرتجع')).length;
             const finished = deliveredCount + returnedCount;
             const rate = finished > 0 ? Math.round((deliveredCount / finished) * 100) : 100;
@@ -1997,7 +1997,7 @@
                         <td class="p-2 font-bold">${o.recipient}</td>
                         <td class="p-2">${o.gov}</td>
                         <td class="p-2">${o.prodPrice} ج.م</td>
-                        <td class="p-2 text-rose-600 font-bold">${o.status === 'تم الإلغاء' ? 0 : fin.effectiveFee} ج.م</td>
+                        <td class="p-2 text-rose-600 font-bold">${o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 0 : fin.effectiveFee} ج.م</td>
                         <td class="p-2 text-blue-700 font-bold">${mp ? 'بانتظار استلام النقدية' : `${o.paid} ج.م`}</td>
                         <td class="p-2 font-bold">${o.status}</td>
                         <td class="p-2 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${mp ? '—' : `${fin.netMerchant} ج.م`}</td>
@@ -2098,7 +2098,7 @@
                 const fin = calcOrderFinancials(o);
                 const mp = o.moneyPending === true;
                 const itemAn = analyzeOrderItemsSmart(o.items);
-                const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' ? 'bg-rose-100 text-rose-800' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-800';
+                const statusColor = String(o.status).includes('تم التسليم') ? 'bg-emerald-100 text-emerald-800' : String(o.status).includes('مرتجع') || o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 'bg-rose-100 text-rose-800' : o.status === 'تم الشحن مع المندوب' ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-800';
                 const canModify = o.status === 'جديد';
                 const waClientLink = buildWhatsAppLink(o.phone, `مرحباً ${o.recipient}، بخصوص طلبك من ${currentMerchant.store} برقم بوليصة #${o.awb}`);
 
@@ -2115,7 +2115,7 @@
                         </button>
                     </td>
                     <td class="py-2.5 px-2.5 font-bold">${o.prodPrice} ج.م</td>
-                    <td class="py-2.5 px-2.5 font-bold text-amber-700">${o.status === 'تم الإلغاء' ? 0 : fin.effectiveFee} ج.م ${o.showShipInv === false ? '<span class="text-[9px] px-1 bg-emerald-100 text-emerald-800 rounded">مجاني</span>' : ''}</td>
+                    <td class="py-2.5 px-2.5 font-bold text-amber-700">${o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 0 : fin.effectiveFee} ج.م ${o.showShipInv === false ? '<span class="text-[9px] px-1 bg-emerald-100 text-emerald-800 rounded">مجاني</span>' : ''}</td>
                     <td class="py-2.5 px-2.5 font-black text-slate-900">${fin.totalCod} ج.م</td>
                     <td class="py-2.5 px-2.5 font-bold text-blue-700">${mp ? '<span class="text-[10px] font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">بانتظار استلام النقدية</span>' : `${o.paid} ج.م`}</td>
                     <td class="py-2.5 px-2.5 font-black ${fin.netMerchant >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${mp ? '—' : `${fin.netMerchant} ج.م`}</td>
@@ -2368,7 +2368,7 @@
                     <div><span class="text-slate-400 text-[10px]">ملاحظات: </span><strong class="text-amber-800">${o.notes || 'لا توجد ملاحظات'}</strong></div>
                 </div>
                 <div class="border-2 border-slate-900 rounded-lg overflow-hidden">
-                    ${showDetails ? `<div class="divide-y bg-slate-50 p-2 space-y-1"><div class="flex justify-between"><span>سعر المنتج:</span><strong>${o.prodPrice} ج.م</strong></div><div class="flex justify-between pt-1"><span>مصاريف الشحن:</span><strong>${o.status === 'تم الإلغاء' ? 0 : o.fee} ج.م</strong></div></div>` : `<div class="bg-emerald-50 text-emerald-900 p-2 space-y-1 border-b"><div class="flex justify-between"><span>قيمة الطلب:</span><strong>${fin.totalCod} ج.م</strong></div><div class="flex justify-between font-black text-emerald-700"><span>مصاريف الشحن:</span><span>شحن مجاني (0 ج.م)</span></div></div>`}
+                    ${showDetails ? `<div class="divide-y bg-slate-50 p-2 space-y-1"><div class="flex justify-between"><span>سعر المنتج:</span><strong>${o.prodPrice} ج.م</strong></div><div class="flex justify-between pt-1"><span>مصاريف الشحن:</span><strong>${o.status === 'تم الإلغاء' || o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر' ? 0 : o.fee} ج.م</strong></div></div>` : `<div class="bg-emerald-50 text-emerald-900 p-2 space-y-1 border-b"><div class="flex justify-between"><span>قيمة الطلب:</span><strong>${fin.totalCod} ج.م</strong></div><div class="flex justify-between font-black text-emerald-700"><span>مصاريف الشحن:</span><span>شحن مجاني (0 ج.م)</span></div></div>`}
                     <div class="bg-slate-900 text-white p-2 flex justify-between items-center"><span class="font-bold">الإجمالي النهائي المطلوب:</span><strong class="text-base font-black text-amber-400">${fin.totalCod} ج.م</strong></div>
                 </div>
                 <div class="text-center pt-1 border-t">
