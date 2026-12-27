@@ -2749,10 +2749,10 @@
 
         let jetCourierCashMap_ = null;
         let ordersPage = 1;
-        let ordersPerPage = 20;   /* عدد الشحنات في الصفحة - الافتراضي 20 */
+        let ordersPerPage = 100;   /* عدد الشحنات في الصفحة - الافتراضي 20 */
         function ordersSetPageSize(v) {
             const n = parseInt(v, 10);
-            ordersPerPage = (n === 50 || n === 100) ? n : 20;
+            ordersPerPage = (n === 50 || n === 100) ? n : 100;
             ordersPage = 1;
             renderOrders();
         }
