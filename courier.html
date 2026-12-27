@@ -1842,23 +1842,98 @@
             return s;
         }
 
+        // ستايلات الملف: عنوان، هيدر، بلوك ملخص، صفوف بيانات، صف إجمالي
+        function jetXlsxStylesXml_() {
+            return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<fonts count="6">' +
+                '<font><sz val="11"/><color rgb="FF1F2937"/><name val="Calibri"/></font>' +
+                '<font><b/><sz val="15"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+                '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+                '<font><b/><sz val="10"/><color rgb="FF334155"/><name val="Calibri"/></font>' +
+                '<font><b/><sz val="12"/><color rgb="FF065F46"/><name val="Calibri"/></font>' +
+                '<font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>' +
+                '</fonts>' +
+                '<fills count="6">' +
+                '<fill><patternFill patternType="none"/></fill>' +
+                '<fill><patternFill patternType="gray125"/></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FF0284C7"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill>' +
+                '</fills>' +
+                '<borders count="2">' +
+                '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+                '<border><left style="thin"><color rgb="FF94A3B8"/></left><right style="thin"><color rgb="FF94A3B8"/></right><top style="thin"><color rgb="FF94A3B8"/></top><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border>' +
+                '</borders>' +
+                '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+                '<cellXfs count="7">' +
+                '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+                '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>' +
+                '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>' +
+                '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>' +
+                '<xf numFmtId="0" fontId="4" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>' +
+                '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" readingOrder="2"/></xf>' +
+                '<xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" readingOrder="2"/></xf>' +
+                '</cellXfs>' +
+                '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+                '</styleSheet>';
+        }
+
         function jetXlsxSheetXml_(rows) {
+            const STYLE = { title: 1, header: 2, sumLabel: 3, sumValue: 4, data: 5, total: 6, sub: 0 };
+            let maxCols = 1;
+            rows.forEach(function (r) { if (r.cells.length > maxCols) maxCols = r.cells.length; });
+            let freezeAt = 0;
+            rows.forEach(function (r, i) { if (!freezeAt && r.kind === 'header') freezeAt = i + 1; });
+
+            // عرض الأعمدة على حسب أطول نص في كل عمود
+            const widths = [];
+            rows.forEach(function (r) {
+                r.cells.forEach(function (c, ci) {
+                    const len = String(c.t || '').length;
+                    if (!widths[ci] || widths[ci] < len) widths[ci] = len;
+                });
+            });
+            let cols = '<cols>';
+            for (let ci = 0; ci < maxCols; ci++) {
+                const w = Math.min(42, Math.max(12, (widths[ci] || 10) + 4));
+                cols += '<col min="' + (ci + 1) + '" max="' + (ci + 1) + '" width="' + w + '" customWidth="1"/>';
+            }
+            cols += '</cols>';
+
             let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetData>';
-            rows.forEach(function (cells, r) {
-                if (!cells || !cells.length) return;
-                xml += '<row r="' + (r + 1) + '">';
-                cells.forEach(function (c, ci) {
-                    const ref = jetXlsxCol_(ci) + (r + 1);
-                    const v = String(c.t === undefined ? '' : c.t);
-                    const num = v !== '' && /^-?\d+(\.\d+)?$/.test(v) && c.h !== true;
-                    if (num) xml += '<c r="' + ref + '"><v>' + v + '</v></c>';
-                    else xml += '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + jetXlsxEsc_(v) + '</t></is></c>';
-                });
+                '<sheetPr><pageSetPr fitToPage="1"/></sheetPr>' +
+                '<sheetViews><sheetView rightToLeft="1" tabSelected="1" workbookViewId="0">' +
+                (freezeAt ? '<pane ySplit="' + freezeAt + '" topLeftCell="A' + (freezeAt + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A' + (freezeAt + 1) + '" sqref="A' + (freezeAt + 1) + '"/>' : '') +
+                '</sheetView></sheetViews>' + cols + '<sheetData>';
+
+            rows.forEach(function (r, ri) {
+                const rowNum = ri + 1;
+                const s = STYLE[r.kind] === undefined ? 0 : STYLE[r.kind];
+                const tall = r.kind === 'title' ? ' ht="30" customHeight="1"' : (r.kind === 'header' ? ' ht="34" customHeight="1"' : (r.kind === 'sumLabel' ? ' ht="22" customHeight="1"' : (r.kind === 'sumValue' ? ' ht="26" customHeight="1"' : '')));
+                xml += '<row r="' + rowNum + '"' + tall + '>';
+                const fullRow = (r.kind === 'title');
+                const cellCount = fullRow ? maxCols : r.cells.length;
+                for (let ci = 0; ci < cellCount; ci++) {
+                    const c = r.cells[ci] || { t: '' };
+                    const ref = jetXlsxCol_(ci) + rowNum;
+                    const v = String(c.t === undefined || c.t === null ? '' : c.t);
+                    const num = v !== '' && /^-?\d+(\.\d+)?$/.test(v) && (r.kind === 'data' || r.kind === 'total' || r.kind === 'sumValue');
+                    if (num) xml += '<c r="' + ref + '" s="' + s + '"><v>' + v + '</v></c>';
+                    else xml += '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + jetXlsxEsc_(v) + '</t></is></c>';
+                }
                 xml += '</row>';
             });
-            return xml + '</sheetData></worksheet>';
+            xml += '</sheetData>';
+
+            // دمج صف العنوان وصف المعلومات على عرض الجدول
+            // إعداد الصفحة للطباعة: عرض واحد على الورقة بالعرض
+            xml += '<printOptions horizontalCentered="1"/>' +
+                '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>' +
+                '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
+            return xml + '</worksheet>';
         }
 
         function jetXlsxZip_(files) {
@@ -1910,36 +1985,49 @@
         function jetXlsxBuild_(rows) {
             const enc = new TextEncoder();
             const files = [
-                { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>') },
+                { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>') },
                 { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
                 { name: 'xl/workbook.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="JET" sheetId="1" r:id="rId1"/></sheets></workbook>') },
-                { name: 'xl/_rels/workbook.xml.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>') },
+                { name: 'xl/_rels/workbook.xml.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
+                { name: 'xl/styles.xml', data: enc.encode(jetXlsxStylesXml_()) },
                 { name: 'xl/worksheets/sheet1.xml', data: enc.encode(jetXlsxSheetXml_(rows)) }
             ];
             return jetXlsxZip_(files);
         }
 
-        // بيقرا اللي على الشاشة بالظبط: العنوان، مربعات الملخص، وجداول الأوردرات
+        // بيقرا اللي على الشاشة بالظبط: عنوان، سطر المعلومات، مربعات الملخص، وجدول الأوردرات
         function jetExcelRowsFromNode_(node) {
             const rows = [];
-            const push = function (cells) { if (cells && cells.length) rows.push(cells); };
             const txt = function (el) { return String(el && el.textContent ? el.textContent : '').replace(/\s+/g, ' ').trim(); };
-            Array.from(node.querySelectorAll('h2,h3,h4')).slice(0, 3).forEach(function (h) { const t = txt(h); if (t) push([{ t: t, h: true }]); });
-            Array.from(node.querySelectorAll('p')).slice(0, 3).forEach(function (p) { const t = txt(p); if (t) push([{ t: t }]); });
+            const push = function (kind, cells) { if (cells && cells.length) rows.push({ kind: kind, cells: cells }); };
+
+            Array.from(node.querySelectorAll('h2,h3,h4')).slice(0, 1).forEach(function (h) {
+                const t = txt(h);
+                if (t) push('title', [{ t: t }]);
+            });
+            Array.from(node.querySelectorAll('p')).slice(0, 2).forEach(function (p) {
+                const t = txt(p);
+                if (t && t.length <= 130) push('sub', [{ t: t }]);
+            });
             Array.from(node.querySelectorAll('.grid')).forEach(function (g) {
                 const items = Array.from(g.children).filter(function (c) { return c.querySelector('span') && c.querySelector('strong'); });
                 if (items.length < 2) return;
-                push(items.map(function (c) { return { t: txt(c.querySelector('span')) }; }));
-                push(items.map(function (c) { return { t: txt(c.querySelector('strong')) }; }));
+                push('sumLabel', items.map(function (c) { return { t: txt(c.querySelector('span')) }; }));
+                push('sumValue', items.map(function (c) { return { t: txt(c.querySelector('strong')) }; }));
             });
+            let spacerPending = rows.length > 0;
             Array.from(node.querySelectorAll('table')).forEach(function (tb) {
+                if (spacerPending) { rows.push({ kind: 'spacer', cells: [{ t: '' }] }); spacerPending = false; }
                 Array.from(tb.querySelectorAll('tr')).forEach(function (tr) {
                     const cells = [];
                     Array.from(tr.querySelectorAll('th,td')).forEach(function (cell) {
                         if (cell.querySelector('input[type=checkbox],button')) return;
-                        cells.push({ t: txt(cell), h: cell.tagName === 'TH' || !!cell.closest('thead') });
+                        cells.push({ t: txt(cell) });
                     });
-                    push(cells);
+                    if (!cells.length) return;
+                    const isHead = !!tr.querySelector('th') || !!tr.closest('thead');
+                    const isTotal = /الإجمالي|الاجمالي|المجموع|إجمالي/.test(cells[0].t || '');
+                    push(isHead ? 'header' : (isTotal ? 'total' : 'data'), cells);
                 });
             });
             return rows;
@@ -1971,6 +2059,7 @@
                 alert('حصل خطأ في التصدير: ' + (e && e.message ? e.message : e));
             }
         }
+
 
         async function printElement(elemId) {
             const src = document.getElementById(elemId); if (!src) return;
