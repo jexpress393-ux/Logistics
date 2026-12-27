@@ -2342,7 +2342,7 @@
             const cbs = document.querySelectorAll('.ms-order-cb:checked');
             if (cbs.length === 0) return alert('حدد أوردراً واحداً على الأقل');
             let netDue = 0;
-            cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)]; netDue += calcOrderFinancials(o).netMerchant; o.settledMerchant = true; });
+            cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)]; netDue += calcOrderFinancials(o).netMerchant; o.settledMerchant = true; if (o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر') { try { syncWarehouseStockForOrder(o, 'تم الإلغاء'); } catch (e) { } } });
             settledMerchantsPayouts += Math.max(0, netDue);
             treasuryLogs.unshift({ text: `توريد فاتورة التاجر (${activeMerchantSheetStore})`, amount: netDue, type: 'payout', time: getFormattedNow() });
             renderAll(); openMerchantSheetModal(activeMerchantSheetStore);
