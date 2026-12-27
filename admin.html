@@ -1307,7 +1307,10 @@
             const analysis = analyzeOrderItemsSmart(order.items);
             let totalPackFee = 0, matchedAny = false;
 
+            const qtyManual = parseInt(order.qty) > 0 ? parseInt(order.qty) : 0;
+            const singleGroup = Object.keys(analysis.baseGroups).length === 1;
             for (const [baseProd, qty] of Object.entries(analysis.baseGroups)) {
+                const qtyEff = (qtyManual && singleGroup) ? qtyManual : qty;
                 const normBase = normalizeArabicForMatch(baseProd);
                 const stockItem = warehouseData.find(w => {
                     if (!isSameMerchantStore(w.merchant, order.merchant)) return false;
@@ -1317,8 +1320,8 @@
                 if (stockItem) {
                     matchedAny = true;
                     if (stockItem.packFee > 0) totalPackFee += parseFloat(stockItem.packFee);
-                    if (shipStates.includes(newStatus) && !order.stockDeducted) stockItem.stock = Math.max(0, stockItem.stock - qty);
-                    else if (returnStates.includes(newStatus) && order.stockDeducted) stockItem.stock += qty;
+                    if (shipStates.includes(newStatus) && !order.stockDeducted) stockItem.stock = Math.max(0, stockItem.stock - qtyEff);
+                    else if (returnStates.includes(newStatus) && order.stockDeducted) stockItem.stock += qtyEff;
                 }
             }
 
@@ -1369,7 +1372,7 @@
                 source: o.source || (String(o.awb).startsWith('EGW') ? 'E-Gateway' : 'يدوي'),
                 merchant: String(o.merchant || 'بدون تاجر').trim(),
                 recipient: String(o.recipient || 'عميل').trim(),
-                phone: String(o.phone || ''),
+                phone: String(o.phone || ''), altPhone: String(o.altPhone || '').trim(), qty: parseInt(o.qty) > 0 ? parseInt(o.qty) : 0,
                 gov: String(o.gov || 'القاهرة').trim(),
                 address: String(o.address || ''),
                 items: String(o.items || 'طرد شحن'),
@@ -1878,6 +1881,8 @@
                         <div><label class="font-bold text-slate-600 block mb-1">التاجر (الراسل) *</label><select id="ord-merchant" onchange="autoCalcOrderModalFee()" class="w-full p-2.5 border rounded-xl bg-white font-bold"></select></div>
                         <div><label class="font-bold text-slate-600 block mb-1">اسم المستلم *</label><input id="ord-recipient" type="text" class="w-full p-2.5 border rounded-xl"></div>
                         <div><label class="font-bold text-slate-600 block mb-1">موبايل المستلم *</label><input id="ord-phone" type="text" class="w-full p-2.5 border rounded-xl"></div>
+                        <div><label class="font-bold text-slate-600 block mb-1">الكمية (عدد)</label><input id="ord-qty" type="number" min="1" step="1" value="1" class="w-full p-2.5 border rounded-xl font-bold"></div>
+                        <div><label class="font-bold text-slate-600 block mb-1">رقم احتياطي (اختياري)</label><input id="ord-alt-phone" type="tel" placeholder="01xxxxxxxxx" class="w-full p-2.5 border rounded-xl font-mono"></div>
                         <div><label class="font-bold text-slate-600 block mb-1">المحافظة *</label><select id="ord-gov" onchange="autoCalcOrderModalFee()" class="w-full p-2.5 border rounded-xl bg-white font-bold"></select></div>
                         <div class="sm:col-span-2"><label class="font-bold text-slate-600 block mb-1">العنوان بالتفصيل *</label><input id="ord-address" type="text" class="w-full p-2.5 border rounded-xl"></div>
                         <div class="sm:col-span-2"><label class="font-bold text-slate-600 block mb-1">المنتج / العرض *</label><input id="ord-items" type="text" list="warehouse-products-datalist" class="w-full p-2.5 border rounded-xl font-bold"><datalist id="warehouse-products-datalist"></datalist></div>
@@ -3441,10 +3446,10 @@
             document.getElementById('ord-edit-idx').value = editIdx;
             if (editIdx > -1 && ordersData[editIdx]) {
                 const o = ordersData[editIdx];
-                document.getElementById('ord-merchant').value = o.merchant; document.getElementById('ord-recipient').value = o.recipient; document.getElementById('ord-phone').value = o.phone; document.getElementById('ord-gov').value = o.gov; document.getElementById('ord-address').value = o.address || ''; document.getElementById('ord-items').value = o.items; document.getElementById('ord-status').value = o.status; document.getElementById('ord-prod-price').value = o.prodPrice; document.getElementById('ord-fee').value = o.fee; document.getElementById('ord-paid').value = o.paid; document.getElementById('ord-courier').value = o.courier; document.getElementById('ord-courier-comm').value = o.courierComm; document.getElementById('ord-notes').value = o.notes || ''; document.getElementById('ord-free-ship-promo').checked = (o.showShipInv === false);
+                document.getElementById('ord-merchant').value = o.merchant; document.getElementById('ord-recipient').value = o.recipient; document.getElementById('ord-phone').value = o.phone; document.getElementById('ord-gov').value = o.gov; document.getElementById('ord-address').value = o.address || ''; document.getElementById('ord-items').value = o.items; document.getElementById('ord-status').value = o.status; document.getElementById('ord-prod-price').value = o.prodPrice; document.getElementById('ord-fee').value = o.fee; document.getElementById('ord-paid').value = o.paid; document.getElementById('ord-courier').value = o.courier; document.getElementById('ord-courier-comm').value = o.courierComm; document.getElementById('ord-notes').value = o.notes || ''; document.getElementById('ord-qty').value = parseInt(o.qty) > 0 ? parseInt(o.qty) : 1; document.getElementById('ord-alt-phone').value = o.altPhone || ''; document.getElementById('ord-free-ship-promo').checked = (o.showShipInv === false);
                 recalcModalTotals();
             } else {
-                document.getElementById('ord-recipient').value = ''; document.getElementById('ord-phone').value = ''; document.getElementById('ord-address').value = ''; document.getElementById('ord-items').value = ''; document.getElementById('ord-status').value = 'جديد'; document.getElementById('ord-prod-price').value = 500; document.getElementById('ord-paid').value = 0; document.getElementById('ord-courier').value = 'بدون مندوب'; document.getElementById('ord-notes').value = ''; document.getElementById('ord-free-ship-promo').checked = false;
+                document.getElementById('ord-recipient').value = ''; document.getElementById('ord-phone').value = ''; document.getElementById('ord-qty').value = 1; document.getElementById('ord-alt-phone').value = ''; document.getElementById('ord-address').value = ''; document.getElementById('ord-items').value = ''; document.getElementById('ord-status').value = 'جديد'; document.getElementById('ord-prod-price').value = 500; document.getElementById('ord-paid').value = 0; document.getElementById('ord-courier').value = 'بدون مندوب'; document.getElementById('ord-notes').value = ''; document.getElementById('ord-free-ship-promo').checked = false;
                 autoCalcOrderModalFee();
             }
             openModal('modal-order');
@@ -3467,16 +3472,16 @@
             else if (st === 'مرتجع ولم يدفع الشحن' || st === 'تم الإلغاء' || st === 'تم الإلغاء وسيتم الإرجاع للتاجر') document.getElementById('ord-paid').value = 0;
         }
         function saveOrderModal() {
-            const editIdx = parseInt(document.getElementById('ord-edit-idx').value), merchant = document.getElementById('ord-merchant').value || 'عميل مباشر', recipient = document.getElementById('ord-recipient').value.trim(), phone = document.getElementById('ord-phone').value.trim() || '01000000000', gov = document.getElementById('ord-gov').value, address = document.getElementById('ord-address').value.trim(), items = document.getElementById('ord-items').value.trim() || 'طرد شحن', status = document.getElementById('ord-status').value, prodPrice = parseFloat(document.getElementById('ord-prod-price').value) || 0, fee = (status === 'تم الإلغاء' || status === 'تم الإلغاء وسيتم الإرجاع للتاجر') ? 0 : (parseFloat(document.getElementById('ord-fee').value) || 0), paid = parseFloat(document.getElementById('ord-paid').value) || 0, courier = document.getElementById('ord-courier').value, courierComm = parseFloat(document.getElementById('ord-courier-comm').value) || 20, notes = document.getElementById('ord-notes').value.trim(), showShipInv = !document.getElementById('ord-free-ship-promo').checked;
+            const editIdx = parseInt(document.getElementById('ord-edit-idx').value), merchant = document.getElementById('ord-merchant').value || 'عميل مباشر', recipient = document.getElementById('ord-recipient').value.trim(), phone = document.getElementById('ord-phone').value.trim() || '01000000000', gov = document.getElementById('ord-gov').value, address = document.getElementById('ord-address').value.trim(), items = document.getElementById('ord-items').value.trim() || 'طرد شحن', status = document.getElementById('ord-status').value, prodPrice = parseFloat(document.getElementById('ord-prod-price').value) || 0, fee = (status === 'تم الإلغاء' || status === 'تم الإلغاء وسيتم الإرجاع للتاجر') ? 0 : (parseFloat(document.getElementById('ord-fee').value) || 0), paid = parseFloat(document.getElementById('ord-paid').value) || 0, courier = document.getElementById('ord-courier').value, courierComm = parseFloat(document.getElementById('ord-courier-comm').value) || 20, notes = document.getElementById('ord-notes').value.trim(), qty = parseInt(document.getElementById('ord-qty').value) || 1, altPhone = document.getElementById('ord-alt-phone').value.trim(), showShipInv = !document.getElementById('ord-free-ship-promo').checked;
             if (!recipient) return alert('يرجى إدخال اسم المستلم');
             const nowStr = getFormattedNow();
             if (editIdx > -1 && ordersData[editIdx]) {
                 const o = ordersData[editIdx];
-                Object.assign(o, { merchant, recipient, phone, gov, address, items, status, prodPrice, fee, paid, courier, courierComm, notes, showShipInv });
+                Object.assign(o, { merchant, recipient, phone, gov, address, items, status, prodPrice, fee, paid, courier, courierComm, notes, showShipInv, qty, altPhone });
                 recordOrderTimestamp(o, `تعديل / ${status}`); syncWarehouseStockForOrder(o, status);
             } else {
                 const awb = 'JET-' + Math.floor(10000 + Math.random() * 89999);
-                const newOrd = { awb, source: 'يدوي', merchant, recipient, phone, gov, address, items, notes, prodPrice, fee, packFee: 0, paid, courier, courierComm, status, showShipInv, settledMerchant: false, settledCourier: false, stockDeducted: false, createdAt: nowStr, actionAt: `${status}: ${nowStr}`, historyLog: [{ action: `إنشاء الأوردر بحالة (${status})`, time: nowStr }] };
+                const newOrd = { awb, source: 'يدوي', merchant, recipient, phone, altPhone, qty, gov, address, items, notes, prodPrice, fee, packFee: 0, paid, courier, courierComm, status, showShipInv, settledMerchant: false, settledCourier: false, stockDeducted: false, createdAt: nowStr, actionAt: `${status}: ${nowStr}`, historyLog: [{ action: `إنشاء الأوردر بحالة (${status})`, time: nowStr }] };
                 syncWarehouseStockForOrder(newOrd, status); ordersData.unshift(newOrd);
             }
             closeModal('modal-order'); pushToOpsDB();
