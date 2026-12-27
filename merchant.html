@@ -673,7 +673,7 @@
                         </button>
                         <button onclick="printElement('merchant-statement-printable')" class="px-4 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5">
                             <i class="fa-solid fa-print text-amber-400"></i> طباعة كشف الحساب PDF
-                        </button><button onclick="jetExportToExcel('merchant-statement-printable', 'كشف-حساب-' + jetExcelDateStamp_() + '.xlsx')" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow flex items-center gap-1.5">
+                        </button><button onclick="jetExportMerchantStatementExcel()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow flex items-center gap-1.5">
                             <i class="fa-solid fa-file-excel text-sm"></i> التصدير إلى إكسيل
                         </button>
                     </div>
@@ -701,7 +701,7 @@
                     <div class="table-responsive-scroll">
                         <table class="w-full text-right text-xs border whitespace-nowrap">
                             <thead class="bg-slate-900 text-white font-bold">
-                                <tr><th class="p-2">البوليصة</th><th class="p-2">المستلم</th><th class="p-2">المحافظة</th><th class="p-2">المنتج</th><th class="p-2">الشحن</th><th class="p-2">المدفوع</th><th class="p-2">الحالة</th><th class="p-2">صافي لك</th><th class="p-2">حالة التوريد</th></tr>
+                                <tr><th class="p-2 no-print"><input type="checkbox" id="stmt-select-all" checked onchange="toggleAllStatementOrders(this.checked)" class="w-4 h-4 accent-emerald-600 cursor-pointer" title="تحديد الكل"></th><th class="p-2">البوليصة</th><th class="p-2">المستلم</th><th class="p-2">المحافظة</th><th class="p-2">المنتج</th><th class="p-2">الشحن</th><th class="p-2">المدفوع</th><th class="p-2">الحالة</th><th class="p-2">صافي لك</th><th class="p-2">حالة التوريد</th></tr>
                             </thead>
                             <tbody id="finance-orders-tbody" class="divide-y"></tbody>
                         </table>
@@ -1988,12 +1988,12 @@
             document.getElementById('stmt-net').innerText = readyBalance.toLocaleString() + ' ج.م';
 
             document.getElementById('finance-orders-tbody').innerHTML = myOrders.length === 0
-                ? `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-bold">لا توجد شحنات في كشف الحساب حتى الآن</td></tr>`
+                ? `<tr><td colspan="10" class="p-6 text-center text-slate-400 font-bold">لا توجد شحنات في كشف الحساب حتى الآن</td></tr>`
                 : myOrders.map(o => {
                     const fin = calcOrderFinancials(o);
                     const mp = o.moneyPending === true;
                     return `<tr class="${o.settledMerchant ? 'bg-slate-50 opacity-75' : ''}">
-                        <td class="p-2 font-mono font-black text-brand">#${o.awb} ${getSourceBadgeHTML(o.source)}</td>
+                        <td class="p-2 no-print"><input type="checkbox" class="stmt-order-cb w-4 h-4 accent-emerald-600 cursor-pointer" data-awb="${o.awb}" checked></td><td class="p-2 font-mono font-black text-brand">#${o.awb} ${getSourceBadgeHTML(o.source)}</td>
                         <td class="p-2 font-bold">${o.recipient}</td>
                         <td class="p-2">${o.gov}</td>
                         <td class="p-2">${o.prodPrice} ج.م</td>
@@ -2781,6 +2781,31 @@
             }
         }
 
+
+
+        // (تصدير إلى إكسيل) تحديد الأوردرات في كشف الحساب زي عهدة المندوب
+        function toggleAllStatementOrders(c) {
+            document.querySelectorAll('.stmt-order-cb').forEach(function (cb) { cb.checked = c; });
+        }
+
+        function jetExportMerchantStatementExcel() {
+            const node = document.getElementById('merchant-statement-printable');
+            if (!node) return alert('مفيش بيانات للتصدير');
+            const cbs = Array.from(node.querySelectorAll('.stmt-order-cb'));
+            const keep = {};
+            let any = false;
+            cbs.forEach(function (cb) { if (cb.checked) { keep[String(cb.dataset.awb)] = true; any = true; } });
+            if (cbs.length > 0 && !any) return alert('حدد أوردراً أو أكثر للتصدير');
+            const clone = node.cloneNode(true);
+            if (cbs.length > 0) {
+                clone.querySelectorAll('.stmt-order-cb').forEach(function (cb) {
+                    const tr = cb.closest('tr');
+                    if (!tr) return;
+                    if (!keep[String(cb.dataset.awb)]) tr.remove();
+                });
+            }
+            jetExportToExcel(clone, 'كشف-حساب-' + jetExcelDateStamp_() + '.xlsx');
+        }
 
         async function printElement(elemId) {
             const src = document.getElementById(elemId); if (!src) return;
