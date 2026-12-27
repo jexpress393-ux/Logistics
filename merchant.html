@@ -936,6 +936,8 @@
                 <div class="modal-body-scroll p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label class="font-bold text-slate-700 block mb-1">اسم العميل المستلم *</label><input id="ord-recipient" type="text" placeholder="الاسم ثلاثي أو ثنائي" class="w-full p-2.5 border rounded-xl font-bold"></div>
                     <div><label class="font-bold text-slate-700 block mb-1">رقم موبايل المستلم *</label><input id="ord-phone" type="tel" placeholder="01xxxxxxxxx" class="w-full p-2.5 border rounded-xl font-mono font-bold"></div>
+                    <div><label class="font-bold text-slate-700 block mb-1">الكمية (عدد)</label><input id="ord-qty" type="number" min="1" step="1" value="1" class="w-full p-2.5 border rounded-xl font-bold"></div>
+                    <div><label class="font-bold text-slate-700 block mb-1">رقم احتياطي (اختياري)</label><input id="ord-alt-phone" type="tel" placeholder="01xxxxxxxxx" class="w-full p-2.5 border rounded-xl font-mono font-bold"></div>
                     <div><label class="font-bold text-slate-700 block mb-1">المحافظة *</label><select id="ord-gov" onchange="recalcNewOrderFee()" class="w-full p-2.5 border rounded-xl bg-white font-bold"></select></div>
                     <div><label class="font-bold text-slate-700 block mb-1">المنتج / العرض *</label><input id="ord-items" type="text" list="my-stock-datalist" placeholder="اسم المنتج أو العرض" class="w-full p-2.5 border rounded-xl font-bold"><datalist id="my-stock-datalist"></datalist></div>
                     <div class="sm:col-span-2"><label class="font-bold text-slate-700 block mb-1">العنوان بالتفصيل *</label><input id="ord-address" type="text" placeholder="الحي، الشارع، رقم العمارة، علامة مميزة..." class="w-full p-2.5 border rounded-xl font-bold"></div>
@@ -2220,6 +2222,8 @@
                 document.getElementById('ord-edit-awb').value = o.awb;
                 document.getElementById('ord-recipient').value = o.recipient;
                 document.getElementById('ord-phone').value = o.phone;
+                document.getElementById('ord-qty').value = parseInt(o.qty) > 0 ? parseInt(o.qty) : 1;
+                document.getElementById('ord-alt-phone').value = o.altPhone || '';
                 document.getElementById('ord-gov').value = o.gov;
                 document.getElementById('ord-address').value = o.address;
                 document.getElementById('ord-items').value = o.items;
@@ -2233,6 +2237,8 @@
                 document.getElementById('ord-edit-awb').value = '';
                 document.getElementById('ord-recipient').value = '';
                 document.getElementById('ord-phone').value = '';
+                document.getElementById('ord-qty').value = 1;
+                document.getElementById('ord-alt-phone').value = '';
                 document.getElementById('ord-address').value = '';
                 document.getElementById('ord-items').value = '';
                 document.getElementById('ord-prod-price').value = 500;
@@ -2256,6 +2262,8 @@
         async function saveMerchantOrder() {
             const recipient = document.getElementById('ord-recipient').value.trim();
             const phone = document.getElementById('ord-phone').value.trim();
+            const qty = parseInt(document.getElementById('ord-qty').value) || 1;
+            const altPhone = document.getElementById('ord-alt-phone').value.trim();
             const govSel = document.getElementById('ord-gov');
             const gov = govSel.value;
             const courierComm = parseFloat(govSel.options[govSel.selectedIndex]?.dataset.comm) || 20;
@@ -2278,13 +2286,13 @@
                     if (editAwb) {
                         const target = allOrders.find(o => o.awb === editAwb && isSameMerchantStore(o.merchant, currentMerchant.store) && o.status === 'جديد');
                         if (target) {
-                            Object.assign(target, { recipient, phone, gov, address, items, prodPrice, fee, notes, showShipInv, actionAt: `تعديل العميل: ${nowStr}` });
+                            Object.assign(target, { recipient, phone, altPhone, qty, gov, address, items, prodPrice, fee, notes, showShipInv, actionAt: `تعديل العميل: ${nowStr}` });
                             if (!Array.isArray(target.historyLog)) target.historyLog = [];
                             target.historyLog.unshift({ action: 'تعديل بيانات الشحنة من بوابة العميل', time: nowStr });
                         }
                     } else {
                         allOrders.unshift({
-                            awb: 'JET-' + Math.floor(10000 + Math.random() * 89999),
+                            awb: 'JET-' + Math.floor(10000 + Math.random() * 89999), phone, altPhone, qty,
                             source: 'بوابة العميل',
                             merchant: currentMerchant.store,
                             recipient, phone, gov, address, items, notes,
