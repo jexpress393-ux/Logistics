@@ -1484,7 +1484,8 @@
             }
 
             myOrders = allOrders.filter(o => isSameMerchantStore(o.merchant, currentMerchant.store));
-            renderAll();
+            // (سرعة) rows-only-render: بنحدّث الجدول والكروت بدل إعادة رسم الصفحة كلها
+            try { renderOrders(); renderKPIsAndFinance(); } catch (e) { renderAll(); }
             setSyncStatus('ok', successMsg || '✅ تم الحفظ في السحابة بنجاح ✓');
         }
 
