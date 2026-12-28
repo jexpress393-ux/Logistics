@@ -345,7 +345,11 @@
                 }
             }
         } catch (e) { return 'skip:check'; }
-        try { sessionStorage.setItem('jet_resume_reloaded', String(Date.now())); } catch (e) { }
+        // (سرعة) بدل إعادة تحميل الصفحة بالكامل: بنسحب البيانات في مكانها وبنسيب التبويب والنافذة زي ما هما
+        try { sessionStorage.setItem('jet_resume_refreshed', String(Date.now())); } catch (e) { }
+        try {
+            if (typeof pullAllFromGoogleSheets === 'function') { pullAllFromGoogleSheets(true); return 'refresh'; }
+        } catch (e) { }
         location.reload();
         return 'reload';
     };
