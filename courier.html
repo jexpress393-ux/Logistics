@@ -1044,6 +1044,54 @@
         }
 
         // (نسخة احتياطية) لو الشيت ما وصلش: بنعرض النسخة المحفوظة مع تحذير واضح
+        // (كاش محلي) عرض فوري من آخر نسخة محفوظة على الجهاز + تحديث في الخلفية
+        let jetCacheBackupRaw = null;
+        let jetCacheBackupKey = '';
+        function jetClockText_() {
+            try { return new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+        }
+        function jetCacheAgoText_(ts) {
+            try {
+                if (!ts) return 'من نسخة قديمة';
+                const mins = Math.round((Date.now() - ts) / 60000);
+                const t = new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+                if (mins < 1) return 'الآن';
+                if (mins < 60) return 'من ' + mins + ' دقيقة';
+                const hrs = Math.floor(mins / 60);
+                if (hrs < 24) return 'من ' + hrs + ' ساعة';
+                return 'من ' + new Date(ts).toLocaleDateString('ar-EG') + ' ' + t;
+            } catch (e) { return ''; }
+        }
+        function jetShowCacheNotice_(ts) {
+            try {
+                let b = document.getElementById('jet-cache-banner');
+                if (!b) {
+                    b = document.createElement('div');
+                    b.id = 'jet-cache-banner';
+                    b.className = 'no-print';
+                    b.setAttribute('dir', 'rtl');
+                    b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483645;background:#0f172a;color:#fff;font-family:Cairo,Tahoma,sans-serif;font-weight:700;font-size:12px;line-height:1.7;padding:5px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.28);max-width:92vw;text-align:center';
+                    document.body.appendChild(b);
+                }
+                b.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fbbf24;margin-inline-end:6px"></span>' + 'نسخة محفوظة ' + jetCacheAgoText_(ts) + ' — بنجيب أحدث بيانات من الشيت…';
+                return true;
+            } catch (e) { return false; }
+        }
+        function jetHideCacheNotice_() { try { document.getElementById('jet-cache-banner')?.remove(); } catch (e) { } }
+        function jetRestoreCacheBackup_() {
+            try { if (jetCacheBackupRaw && jetCacheBackupKey) localStorage.setItem(jetCacheBackupKey, jetCacheBackupRaw); } catch (e) { }
+            jetCacheBackupRaw = null; jetCacheBackupKey = '';
+            jetHideCacheNotice_();
+        }
+        function jetBootFromCache_() {
+            let ts = 0;
+            try { const k = jetSnapshotKey(); const s = k ? JSON.parse(localStorage.getItem(k) || 'null') : null; ts = (s && s.ts) || 0; } catch (e) { }
+            if (!jetHydrateSnapshot()) return false;
+            try { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); } catch (e) { }
+            jetShowCacheNotice_(ts);
+            setSyncStatus('saving', '⏳ بتعرض نسخة محفوظة — جاري التحديث من الشيت...');
+            return true;
+        }
         function jetShowStaleBanner() {
             try {
                 if (document.getElementById('jet-stale-banner')) return;
@@ -1067,6 +1115,8 @@
 
         async function pullCourierDataFromSheets(manualRefresh = false) {
             if (manualRefresh) setSyncStatus('saving', '⏳ جاري تحديث خط سيرك وعهدتك...');
+            // (مسح الكاش اليدوي) زر التحديث بيمسح النسخة المحفوظة، وبيرجّعها لو الجلب فشل
+            if (manualRefresh) { try { const k = jetSnapshotKey(); if (k) { jetCacheBackupKey = k; jetCacheBackupRaw = localStorage.getItem(k); localStorage.removeItem(k); } } catch (e) { } }
             // (سرعة) لو فيه نسخة محفوظة لنفس المستخدم: بنرسمها ونشيل الستارة فورًا، والتحديث بيكمل في الخلفية
             let jetSigBefore = '';
             // (مطلوب) مفيش عرض لنسخة محفوظة على التحميل: بنستنى الشيت ونعرض حالة تحميل
@@ -1111,14 +1161,16 @@
 
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success') {
                     try { jetSaveSnapshot(); } catch (e) { }
-                    jetHideStaleBanner();
-                    setSyncStatus('ok', `✅ محدث من السحابة (${myOrders.length} شحنة) ✓`);
+                    jetHideStaleBanner(); jetHideCacheNotice_(); jetCacheBackupRaw = null; jetCacheBackupKey = '';
+                    setSyncStatus('ok', `✅ محدث من السحابة (${myOrders.length} شحنة) — آخر تحديث ${jetClockText_()} ✓`);
                 } else {
                     setSyncStatus('error', '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (شحناتك غير محدثة)');
+                    jetRestoreCacheBackup_();
                     jetFallbackToSnapshot();
                 }
             } catch (e) {
                 setSyncStatus('error', '❌ تعذر التحديث من السحابة');
+                jetRestoreCacheBackup_();
                 jetFallbackToSnapshot();
             }
 
@@ -2189,6 +2241,7 @@
         window.addEventListener('DOMContentLoaded', () => {
             history.replaceState({ type: 'home', tabId: 'tab-overview' }, '', '#tab-overview');
             history.pushState({ type: 'tab', tabId: 'tab-overview' }, '', '#tab-overview');
+            try { jetBootFromCache_(); } catch (e) { }
             renderAll();
             pullCourierDataFromSheets();
         });
