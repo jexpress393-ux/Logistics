@@ -1407,7 +1407,25 @@
             return { totalCod, effectiveFee, netMerchant: totalCod - effectiveFee };
         }
 
+        // (سرعة) تحديث فوري على الشاشة قبل الشبكة — ولو الحفظ فشل بنرجّع الشاشة زي ما كانت
         async function safelyMutateOrdersInCloud(mutatorFn, successMsg) {
+            const jetPrevOrders_ = myOrders.map(function (o) { return Object.assign({}, o); });
+            try {
+                const jetLocal_ = mutatorFn(myOrders.map(function (o) { return Object.assign({}, o); })) || myOrders;
+                myOrders = jetLocal_.filter(function (o) { return isSameMerchantStore(o.merchant, currentMerchant.store); });
+                renderAll();
+                setSyncStatus('saving', '⏳ اتحدّث على الشاشة — جاري الحفظ في الشيت...');
+            } catch (e) { }
+            try {
+                return await jetSaveOrdersInner_(mutatorFn, successMsg);
+            } catch (e) {
+                myOrders = jetPrevOrders_;
+                renderAll();
+                setSyncStatus('error', '❌ الحفظ ما تمّش — رجّعنا الشاشة زي ما كانت');
+                throw e;
+            }
+        }
+        async function jetSaveOrdersInner_(mutatorFn, successMsg) {
             setSyncStatus('saving', '⏳ جاري الحفظ الآمن في السحابة...');
             const remoteRes = await fetch(`${JET_CLOUD_URLS.OPS_DB}?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
             let allOrders = (remoteRes && remoteRes.status === 'success' && Array.isArray(remoteRes.orders))
