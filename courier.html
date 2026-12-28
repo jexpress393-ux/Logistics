@@ -328,12 +328,6 @@
         });
     })();
     </script>
-    <style id="jet-cv-tabs">
-        /* (سرعة) رسم أرخص للتبويبات: المتصفح يرسم الجزء الظاهر من اللوح النشط بس، والباقي عند الحاجة */
-        .tab-pane { content-visibility: auto; contain-intrinsic-size: auto 1200px; }
-        /* الطباعة والتصدير بيقروا الـDOM كله — لازم نرجّع الرسم الكامل وقت الطباعة */
-        @media print { .tab-pane { content-visibility: visible !important; contain-intrinsic-size: none !important; } }
-    </style>
 </head>
 <body class="text-slate-800 flex flex-col">
 
