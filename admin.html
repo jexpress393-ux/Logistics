@@ -1537,8 +1537,7 @@
                 const opsP_ = fetch(`${PRIME_CLOUD_URLS.OPS_DB}?t=${ts}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
                 const finP_ = fetch(`${PRIME_CLOUD_URLS.FIN_DB}?t=${ts}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
                 // (رسم تدريجي) التلاتة بيجروا مع بعض، وبنستنى OPS الأول عشان الأوردرات تظهر بدري
-                const opsRes = await opsP_;
-                const coreRes = await coreP_;
+                const opsRes = await opsP_; // orders-first-render
                 if (bar) bar.style.width = '90%';
 
                 let connected = false;
@@ -1615,6 +1614,9 @@
                     }
                 }
 
+                // (سرعة) الأوردرات اترسمت أول ما OPS وصل — CORE مبقاش بيحجز الرسم
+                try { renderAll(); } catch (err) { }
+                const coreRes = await coreP_;
                 isInitialCloudLoaded = true;
                 if (!jetOrderBaseline) jetOrderBaseline = jetSnapshotOrders(ordersData);
 
