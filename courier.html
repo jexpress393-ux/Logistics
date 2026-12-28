@@ -1924,7 +1924,7 @@
                     const c = r.cells[ci] || { t: '' };
                     const ref = jetXlsxCol_(ci) + rowNum;
                     const v = String(c.t === undefined || c.t === null ? '' : c.t);
-                    const num = v !== '' && /^-?\d+(\.\d+)?$/.test(v) && (r.kind === 'data' || r.kind === 'total' || r.kind === 'sumValue');
+                    const num = v !== '' && /^-?\d+(\.\d+)?$/.test(v) && !c.text && (r.kind === 'data' || r.kind === 'total' || r.kind === 'sumValue');
                     if (num) xml += '<c r="' + ref + '" s="' + s + '"><v>' + v + '</v></c>';
                     else xml += '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + jetXlsxEsc_(v) + '</t></is></c>';
                 }
@@ -2063,7 +2063,21 @@
                     ] : ['', '', '', '', '', '', '', '', ''];
                     vals.forEach(function (v) { const td = document.createElement('td'); td.className = 'p-2'; td.textContent = String(v); tr.appendChild(td); });
                 });
-                return jetExportToExcel(clone.innerHTML, 'عهدة-' + jetExcelDateStamp_() + '.xlsx');
+                const holder = document.createElement('div');
+                holder.innerHTML = clone.innerHTML;
+                const rowsOut = jetExcelRowsFromNode_(holder);
+                rowsOut.forEach(function (r) {
+                    if (r.kind !== 'data' && r.kind !== 'total') return;
+                    [9, 10].forEach(function (ci) { if (r.cells[ci]) r.cells[ci].text = true; });
+                });
+                const bytesOut = jetXlsxBuild_(rowsOut);
+                const blobOut = new Blob([bytesOut], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const aOut = document.createElement('a');
+                aOut.href = URL.createObjectURL(blobOut);
+                aOut.download = 'عهدة-' + jetExcelDateStamp_() + '.xlsx';
+                document.body.appendChild(aOut);
+                aOut.click();
+                setTimeout(function () { try { URL.revokeObjectURL(aOut.href); aOut.remove(); } catch (e) {} }, 4000);
             } catch (e) { alert('تعذر التصدير: ' + e.message); }
         }
 
