@@ -1696,7 +1696,33 @@
         // =========================================================================
         // تحديث حالة الشحنة بأمان في شيت التشغيل (OPS_DB)
         // =========================================================================
+        // (سرعة) الشحنة تتحدّث على الشاشة فورًا، والحفظ يروح في الخلفية — ولو فشل بنرجّعها
         async function saveCourierOrderMutation(awb, newStatus, paidAmount, noteText) {
+            const jetIdx_ = myOrders.findIndex(function (o) { return String(o.awb).toUpperCase() === String(awb).toUpperCase(); });
+            const jetPrev_ = jetIdx_ >= 0 ? Object.assign({}, myOrders[jetIdx_]) : null;
+            if (jetIdx_ >= 0) {
+                try {
+                    const t = myOrders[jetIdx_];
+                    const nowStr = getFormattedNow();
+                    t.status = newStatus;
+                    t.paid = parseFloat(paidAmount) || 0;
+                    if (noteText !== undefined && noteText !== null && noteText.trim() !== '') t.notes = noteText.trim();
+                    t.actionAt = newStatus + ' (بواسطة ' + currentCourier.name + '): ' + nowStr;
+                    if (!Array.isArray(t.historyLog)) t.historyLog = [];
+                    t.historyLog.unshift({ action: newStatus + ' — المحصل: ' + t.paid + ' ج.م' + (noteText ? ' | ' + noteText : ''), time: nowStr });
+                    renderAll();
+                    setSyncStatus('saving', '⏳ اتحدّث على الشاشة — جاري الحفظ #' + awb + '...');
+                } catch (e) { }
+            }
+            try {
+                return await jetSaveCourierInner_(awb, newStatus, paidAmount, noteText);
+            } catch (e) {
+                if (jetIdx_ >= 0 && jetPrev_) { myOrders[jetIdx_] = jetPrev_; renderAll(); }
+                setSyncStatus('error', '❌ الحفظ ما تمّش — رجّعنا الشحنة زي ما كانت');
+                throw e;
+            }
+        }
+        async function jetSaveCourierInner_(awb, newStatus, paidAmount, noteText) {
             setSyncStatus('saving', `⏳ جاري حفظ تحديث #${awb}...`);
             const remoteRes = await fetch(`${JET_CLOUD_URLS.OPS_DB}?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
             let allOrders = (remoteRes && remoteRes.status === 'success' && Array.isArray(remoteRes.orders))
