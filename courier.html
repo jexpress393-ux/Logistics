@@ -115,7 +115,21 @@
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script>
+    function jetEnsureQrLib_() {
+        if (window.Html5Qrcode) return Promise.resolve(true);
+        if (window.__jetQrLibPromise) return window.__jetQrLibPromise;
+        window.__jetQrLibPromise = new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = 'https://unpkg.com/html5-qrcode';
+            s.async = true;
+            s.onload = function () { resolve(true); };
+            s.onerror = function () { window.__jetQrLibPromise = null; reject(new Error('qr lib load failed')); };
+            document.head.appendChild(s);
+        });
+        return window.__jetQrLibPromise;
+    }
+    </script>
     <style>
         :root { --brand-primary: #c8102e; --brand-hover: #9e0b22; --brand-light: #fef2f2; --sidebar-bg: #0f172a; }
         html, body {
@@ -1761,7 +1775,7 @@
             closeModal('modal-camera-scanner');
         }
         function startRealCamera() {
-            if (typeof Html5Qrcode === 'undefined') return alert('جاري تحميل محرك الكاميرا...');
+            if (typeof Html5Qrcode === 'undefined') { if (typeof jetEnsureQrLib_ === 'function') { jetEnsureQrLib_().then(function () { startRealCamera(); }).catch(function () { alert('تعذر تحميل محرك الكاميرا'); }); } else { alert('جاري تحميل محرك الكاميرا...'); } return; }
             if (html5QrScanner) return;
             html5QrScanner = new Html5Qrcode("qr-reader-mount");
             html5QrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, async (decodedText) => {
