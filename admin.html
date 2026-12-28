@@ -4032,8 +4032,22 @@
 
     <script>
     // (11) تحويل القوائم المنسدلة لتفتح منيو جوه الصفحة بدل قائمة الموبايل
+    // (إصلاح أداء) مستمع واحد على document + مؤقت واحد لكل القوائم، وتنظيف القوائم القديمة بعد كل إعادة رسم
     (function () {
+        if (window.__jetDdFixed) return;
+        window.__jetDdFixed = true;
         let enhancing = false;
+        const registry = [];
+        const byBtn = new WeakMap();
+        const byMenu = new WeakMap();
+        function labelFor(sel) { const o = sel.options[sel.selectedIndex]; return o ? o.textContent.trim() : ''; }
+        function syncLabel(it) { it.btn.textContent = labelFor(it.sel); it.btn.dataset.value = String(it.sel.value); }
+        function buildMenu(it) {
+            it.menu.innerHTML = Array.prototype.map.call(it.sel.options, function (o, i) {
+                return '<button type="button" class="jet-dd-item' + (o.selected ? ' active' : '') + '" data-idx="' + i + '">' + o.textContent + '</button>';
+            }).join('');
+        }
+        function closeAll(except) { document.querySelectorAll('.jet-dd-menu').forEach(function (m) { if (m !== except) m.classList.add('hidden'); }); }
         function enhanceSelect(sel) {
             if (!sel || sel.dataset.jetDd === '1') return;
             if (sel.closest('#notif-panel')) return;
@@ -4052,41 +4066,53 @@
             const menu = document.createElement('div');
             menu.className = 'jet-dd-menu hidden';
             wrap.appendChild(menu);
-            function labelFor() { const o = sel.options[sel.selectedIndex]; return o ? o.textContent.trim() : ''; }
-            function syncLabel() { btn.textContent = labelFor(); btn.dataset.value = String(sel.value); }
-            function buildMenu() {
-                menu.innerHTML = Array.prototype.map.call(sel.options, function (o, i) {
-                    return '<button type="button" class="jet-dd-item' + (o.selected ? ' active' : '') + '" data-idx="' + i + '">' + o.textContent + '</button>';
-                }).join('');
-            }
-            btn.addEventListener('click', function (e) {
-                e.preventDefault(); e.stopPropagation();
-                document.querySelectorAll('.jet-dd-menu').forEach(function (m) { if (m !== menu) m.classList.add('hidden'); });
-                buildMenu();
-                menu.classList.toggle('hidden');
-            });
-            menu.addEventListener('click', function (e) {
-                const item = e.target.closest('.jet-dd-item');
-                if (!item) return;
-                e.preventDefault(); e.stopPropagation();
-                const idx = parseInt(item.dataset.idx, 10);
-                if (isNaN(idx) || !sel.options[idx]) return;
-                sel.selectedIndex = idx;
-                syncLabel();
-                menu.classList.add('hidden');
-                sel.dispatchEvent(new Event('change', { bubbles: true }));
-            });
-            document.addEventListener('click', function () { menu.classList.add('hidden'); });
-            // لو الصفحة غيّرت القيمة أو الخيارات بنفسها، الزر بيتزامن معاها
-            setInterval(function () { if (btn.dataset.value !== String(sel.value)) syncLabel(); }, 500);
-            new MutationObserver(function () { buildMenu(); syncLabel(); }).observe(sel, { childList: true, subtree: true });
-            syncLabel();
+            const it = { sel: sel, btn: btn, menu: menu };
+            registry.push(it);
+            byBtn.set(btn, it);
+            byMenu.set(menu, it);
+            syncLabel(it);
         }
         function enhanceAll() {
             enhancing = true;
             document.querySelectorAll('select').forEach(enhanceSelect);
             enhancing = false;
         }
+        // مستمع واحد لكل الصفحة بدل مستمع لكل قائمة
+        document.addEventListener('click', function (e) {
+            const t = e.target;
+            const btn = t && t.closest ? t.closest('.jet-dd-btn') : null;
+            const item = t && t.closest ? t.closest('.jet-dd-item') : null;
+            if (btn) {
+                e.preventDefault(); e.stopPropagation();
+                const it = byBtn.get(btn);
+                if (!it) return;
+                buildMenu(it);
+                closeAll(it.menu);
+                it.menu.classList.toggle('hidden');
+                return;
+            }
+            if (item) {
+                e.preventDefault(); e.stopPropagation();
+                const it = byMenu.get(item.parentNode);
+                if (!it) return;
+                const idx = parseInt(item.dataset.idx, 10);
+                if (isNaN(idx) || !it.sel.options[idx]) return;
+                it.sel.selectedIndex = idx;
+                syncLabel(it);
+                it.menu.classList.add('hidden');
+                it.sel.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+            closeAll(null);
+        });
+        // مؤقت واحد لكل القوائم + تنظيف اللي اتشال من الصفحة بعد إعادة الرسم
+        setInterval(function () {
+            for (let i = registry.length - 1; i >= 0; i--) {
+                const it = registry[i];
+                if (!it.sel.isConnected) { registry.splice(i, 1); continue; }
+                if (it.btn.dataset.value !== String(it.sel.value)) syncLabel(it);
+            }
+        }, 500);
         document.addEventListener('DOMContentLoaded', function () { setTimeout(enhanceAll, 300); });
         window.addEventListener('load', function () { setTimeout(enhanceAll, 700); });
         new MutationObserver(function () { if (enhancing) return; setTimeout(enhanceAll, 250); }).observe(document.body, { childList: true, subtree: true });
