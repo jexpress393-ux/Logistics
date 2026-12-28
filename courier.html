@@ -2046,21 +2046,22 @@
                 holder.innerHTML = document.getElementById('custody-printable-sheet').innerHTML;
                 const domRows = jetExcelRowsFromNode_(holder);
                 const keep = domRows.filter(function (r) { return r.kind === 'title' || r.kind === 'sub' || r.kind === 'sumLabel' || r.kind === 'sumValue'; });
-                const HDR = ['البوليصة','المستلم','رقم التليفون','رقم احتياطي','المحافظة','العنوان','المنتج','الكمية','سعر المنتج','الإجمالي المطلوب','المدفوع','الباقي','تكلفة الشحن','عمولة المندوب','صافي الخزنة','الحالة','تاريخ الإجراء'];
+                const HDR = ['البوليصة','المستلم','رقم التليفون','العنوان','المنتج','الشحن','الإجمالي شامل الشحن'];
                 const out = keep.slice();
                 out.push({ kind: 'header', cells: HDR.map(function (h) { return { t: h }; }) });
                 const num = function (v) { const n = parseFloat(v); return isFinite(n) ? n : 0; };
-                const sums = new Array(HDR.length).fill(0);
+                var sumShip = 0, sumTotal = 0;
                 rowsSel.forEach(function (o) {
-                    const total = num(getOrderCod(o));
-                    const paid = num(o.paid);
-                    const comm = num(o.courierComm);
-                    const vals = ['#' + o.awb, o.recipient || '', o.phone || '', o.altPhone || '', o.gov || '', o.address || '', o.items || '',
-                        (parseInt(o.qty) > 0 ? parseInt(o.qty) : ''), num(o.prodPrice), total, paid, Math.max(0, total - paid), num(o.fee), comm, paid - comm, o.status || '', o.actionAt || ''];
-                    for (let i = 8; i <= 14; i++) { if (typeof vals[i] === 'number') sums[i] += vals[i]; }
-                    out.push({ kind: 'data', cells: vals.map(function (v, i) { return (i === 2 || i === 3) ? { t: String(v), text: true } : { t: String(v) }; }) });
+                    const addr = String(o.address || '').trim();
+                    const gov = String(o.gov || '').trim();
+                    const addrFull = addr ? ((gov && addr.indexOf(gov) === -1) ? (gov + ' - ' + addr) : addr) : gov;
+                    const ship = num(o.fee);
+                    const total = num(o.prodPrice) + ship;
+                    sumShip += ship; sumTotal += total;
+                    const vals = ['#' + o.awb, o.recipient || '', o.phone || '', addrFull, o.items || '', ship, total];
+                    out.push({ kind: 'data', cells: vals.map(function (v, i) { return (i === 2) ? { t: String(v), text: true } : { t: String(v) }; }) });
                 });
-                out.push({ kind: 'total', cells: HDR.map(function (h, i) { return { t: i === 0 ? ('الإجمالي (' + rowsSel.length + ')') : (sums[i] ? String(Math.round(sums[i] * 100) / 100) : '') }; }) });
+                out.push({ kind: 'total', cells: [{ t: 'الإجمالي (' + rowsSel.length + ')' }, { t: '' }, { t: '' }, { t: '' }, { t: '' }, { t: String(Math.round(sumShip * 100) / 100) }, { t: String(Math.round(sumTotal * 100) / 100) }] });
                 const bytesOut = jetXlsxBuild_(out);
                 const blobOut = new Blob([bytesOut], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
                 const aOut = document.createElement('a');
@@ -2069,7 +2070,7 @@
                 document.body.appendChild(aOut);
                 aOut.click();
                 setTimeout(function () { try { URL.revokeObjectURL(aOut.href); aOut.remove(); } catch (e) {} }, 4000);
-            } catch (e) { alert('تعذر التصدير: ' + e.message); }
+            } catch (e) { alert('تعذر التصدير: ' + (e && e.message ? e.message : e)); }
         }
 
 
