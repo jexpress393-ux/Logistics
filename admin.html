@@ -1754,23 +1754,46 @@
             } catch (e) { }
         }
 
+        // (سرعة) قراءة الشيت بعد الحفظ: بتجيب أي أوردر جديد أو تغيير من حد تاني، ومش بتلمس أي صف فيه تعديل محلي معلّق
+        let jetRemoteChecking_ = false;
+        async function jetRemoteCheckAfterSave_() {
+            if (jetRemoteChecking_) return;
+            jetRemoteChecking_ = true;
+            try {
+                const res = await fetch(`${PRIME_CLOUD_URLS.OPS_DB}?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+                if (!res || res.status !== 'success' || !Array.isArray(res.orders)) return;
+                const base = jetOrderBaseline || {};
+                let added = 0, changed = 0;
+                const localByAwb = {};
+                ordersData.forEach(o => { if (o && o.awb) localByAwb[String(o.awb).toUpperCase()] = o; });
+                res.orders.forEach(function (ro) {
+                    const awb = String(ro && ro.awb || '').trim();
+                    if (!awb) return;
+                    const key = awb.toUpperCase();
+                    const local = localByAwb[key];
+                    if (!local) { ordersData.unshift(formatRawSheetOrder(ro)); added++; return; }
+                    // صف فيه تعديل محلي لسه ما اتحفظش؟ منلمسوش
+                    const dirty = base[key] && base[key] !== JSON.stringify(local);
+                    if (dirty) return;
+                    const fresh = formatRawSheetOrder(ro);
+                    if (JSON.stringify(fresh) !== JSON.stringify(local)) {
+                        Object.assign(local, fresh);
+                        try { jetPatchOrderRow(awb); } catch (e) { }
+                        changed++;
+                    }
+                });
+                if (added || changed) {
+                    try { renderOrders(); jetRefreshKPIsOnly(); } catch (e) { }
+                    try { jetSaveSnapshot(); } catch (e) { }
+                }
+            } catch (e) { } finally { jetRemoteChecking_ = false; }
+        }
         async function jetRunOpsPushOnce(deletedAwbsList = []) {
             if (!isInitialCloudLoaded) return;
             setSyncStatus('saving', '⏳ جاري حفظ الشحنات في شيت التشغيل (Ops_DB)...');
             const changedAwbs = [];
             try {
-                const remoteCheck = await fetch(`${PRIME_CLOUD_URLS.OPS_DB}?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-                if (remoteCheck && remoteCheck.status === 'success' && Array.isArray(remoteCheck.orders)) {
-                    const localAwbs = new Set(ordersData.map(o => String(o.awb).toUpperCase()));
-                    const deletedSet = new Set((deletedAwbsList || []).map(a => String(a).toUpperCase()));
-                    remoteCheck.orders.forEach(ro => {
-                        const rAwb = String(ro.awb || '').trim().toUpperCase();
-                        if (rAwb && !localAwbs.has(rAwb) && !deletedSet.has(rAwb)) {
-                            ordersData.unshift(formatRawSheetOrder(ro));
-                            localAwbs.add(rAwb);
-                        }
-                    });
-                }
+                // (سرعة) remote-after-save: قراءة الشيت بقت بعد الحفظ في الخلفية مش قبله
 
                 // (تعديل) بنبعت اللي اتغيّر بس: صف واحد لكل أوردر اتعدل، وحذف صريح للي اتشال
                 const base = jetOrderBaseline || {};
@@ -1825,6 +1848,7 @@
                     delete sentSnapshot[String(awb).toUpperCase()];
                 }
                 jetOrderBaseline = sentSnapshot;
+                try { setTimeout(function () { jetRemoteCheckAfterSave_(); }, 0); } catch (e) { }
                 // (إصلاح الريفريش) بعد حفظ ناجح: خزّن النسخة المحلية فورًا،
                 // عشان النسخة الاحتياطية تبقى محدثة لو الشيت ما وصلش بعد كده
                 try { jetSaveSnapshot(); } catch (e) { }
