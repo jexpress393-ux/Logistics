@@ -1427,10 +1427,9 @@
         }
         async function jetSaveOrdersInner_(mutatorFn, successMsg) {
             setSyncStatus('saving', '⏳ جاري الحفظ الآمن في السحابة...');
-            const remoteRes = await fetch(`${JET_CLOUD_URLS.OPS_DB}?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-            let allOrders = (remoteRes && remoteRes.status === 'success' && Array.isArray(remoteRes.orders))
-                ? remoteRes.orders.filter(o => o.awb && String(o.awb).trim() !== '').map(formatOrder)
-                : [...myOrders];
+            // (سرعة) مفيش GET قبل الحفظ: بنبني على نسخة التاجر المحلية، وبنبعت الحقول اللي اتغيرت بس
+            // الصفوف بتتبعت حقول محددة (fields) لكل بوليصة، فمفيش خطر نكتب فوق تعديل حد تاني
+            let allOrders = myOrders.map(function (o) { return Object.assign({}, o); });
 
             const beforeSnap = {};
             allOrders.forEach(o => { if (o && o.awb) beforeSnap[String(o.awb).toUpperCase()] = JSON.stringify(o); });
