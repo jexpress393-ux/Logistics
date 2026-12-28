@@ -1404,7 +1404,7 @@
             try { const s = JSON.parse(localStorage.getItem(JET_SNAPSHOT_KEY) || 'null'); ts = (s && s.ts) || 0; } catch (e) { }
             if (!jetHydrateSnapshot()) return false;
             try { document.getElementById('prime-cloud-preloader')?.classList.add('loaded'); } catch (e) { }
-            jetShowCacheNotice_(ts);
+            // jetQuietCache: بدر طلب إخفاء إعلان الكاش — الكاش شغال زي ما هو، بس من غير شريط
             setSyncStatus('saving', '⏳ بتعرض نسخة محفوظة — جاري التحديث من الشيت...');
             return true;
         }
@@ -1635,7 +1635,7 @@
                 }
 
                 if (connected) { try { jetSaveSnapshot(); } catch (e) { } }
-                if (connected) { jetHideStaleBanner(); jetHideCacheNotice_(); jetCacheBackupRaw = null; setSyncStatus('ok', `✅ متصل بشيتات JET (${ordersData.length} شحنة) — آخر تحديث ${jetClockText_()} ✓`); }
+                if (connected) { jetHideStaleBanner(); jetHideCacheNotice_(); jetCacheBackupRaw = null; setSyncStatus('ok', `✅ متصل بشيتات JET (${ordersData.length} شحنة) ✓`); }
                 else { setSyncStatus('error', '❌ تعذر الجلب من شيتات JET'); jetRestoreCacheBackup_(); jetFallbackToSnapshot(); }
             } catch (e) {
                 setSyncStatus('error', '❌ تعذر الجلب من شيتات JET');
