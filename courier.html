@@ -580,7 +580,7 @@
                         </button>
                         <button onclick="printElement('custody-printable-sheet')" class="px-4 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5">
                             <i class="fa-solid fa-print text-amber-400"></i> طباعة كشف التوريد PDF
-                        </button><button onclick="jetExportToExcel('custody-printable-sheet', 'عهدة-' + jetExcelDateStamp_() + '.xlsx')" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow flex items-center gap-1.5">
+                        </button><button onclick="jetExportCustodyExcelFull_()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow flex items-center gap-1.5">
                             <i class="fa-solid fa-file-excel text-sm"></i> التصدير إلى إكسيل
                         </button>
                     </div>
@@ -2035,6 +2035,36 @@
                 });
             });
             return rows;
+        }
+
+                function jetExportCustodyExcelFull_() {
+            try {
+                const node = document.getElementById('custody-printable-sheet');
+                if (!node) return alert('مفيش بيانات للتصدير');
+                const st = (typeof getCustodyStats === 'function') ? getCustodyStats() : null;
+                const list = (st && st.unsettled) ? st.unsettled : [];
+                const byAwb = {};
+                list.forEach(function (o) { byAwb[String(o.awb || '').replace('#', '').trim()] = o; });
+                const clone = node.cloneNode(true);
+                const tb = clone.querySelector('#custody-orders-tbody');
+                const headRow = tb ? tb.closest('table').querySelector('thead tr') : null;
+                const EXTRA = ['رقم التليفون', 'رقم احتياطي', 'العنوان', 'المحافظة', 'المنتج', 'الكمية', 'سعر المنتج', 'تكلفة الشحن', 'الباقي'];
+                if (headRow) EXTRA.forEach(function (h) { const th = document.createElement('th'); th.className = 'p-2'; th.textContent = h; headRow.appendChild(th); });
+                const num = function (v) { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+                if (tb) Array.from(tb.querySelectorAll('tr')).forEach(function (tr) {
+                    if (!tr.cells.length || tr.cells[0].hasAttribute('colspan')) return;
+                    const awb = String(tr.cells[0].textContent || '').replace('#', '').trim();
+                    const o = byAwb[awb];
+                    const vals = o ? [
+                        o.phone || '', o.altPhone || '', o.address || '', o.gov || '', o.items || '',
+                        (parseInt(o.qty) > 0 ? parseInt(o.qty) : ''),
+                        num(o.prodPrice), num(o.fee),
+                        Math.max(0, num(typeof getOrderCod === 'function' ? getOrderCod(o) : o.paid) - num(o.paid))
+                    ] : ['', '', '', '', '', '', '', '', ''];
+                    vals.forEach(function (v) { const td = document.createElement('td'); td.className = 'p-2'; td.textContent = String(v); tr.appendChild(td); });
+                });
+                return jetExportToExcel(clone.innerHTML, 'عهدة-' + jetExcelDateStamp_() + '.xlsx');
+            } catch (e) { alert('تعذر التصدير: ' + e.message); }
         }
 
         function jetExportToExcel(source, fileName) {
