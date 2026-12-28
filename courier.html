@@ -1761,7 +1761,8 @@
             if (!saveRes || saveRes.status !== 'success') throw new Error('تعذر الحفظ في الشيت');
 
             myOrders = myOrders.map(o => (String(o.awb).toUpperCase() === String(awb).toUpperCase()) ? target : o);
-            renderAll();
+            // (سرعة) rows-only-render: بنحدّث الجدول والكروت والمسار بدل إعادة رسم الصفحة كلها
+            try { renderAllOrdersTable(); renderKPIsAndCustody(); renderActiveRouteCards(); } catch (e) { renderAll(); }
             setSyncStatus('ok', `✅ تم تحديث #${awb} إلى (${newStatus}) ✓`);
         }
 
