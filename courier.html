@@ -1092,7 +1092,7 @@
             try { const k = jetSnapshotKey(); const s = k ? JSON.parse(localStorage.getItem(k) || 'null') : null; ts = (s && s.ts) || 0; } catch (e) { }
             if (!jetHydrateSnapshot()) return false;
             try { document.getElementById('jet-cloud-preloader')?.classList.add('loaded'); } catch (e) { }
-            jetShowCacheNotice_(ts);
+            // jetQuietCache: بدر طلب إخفاء إعلان الكاش — الكاش شغال زي ما هو، بس من غير شريط
             setSyncStatus('saving', '⏳ بتعرض نسخة محفوظة — جاري التحديث من الشيت...');
             return true;
         }
@@ -1166,7 +1166,7 @@
                 if (coreRes && coreRes.status === 'success' && opsRes && opsRes.status === 'success') {
                     try { jetSaveSnapshot(); } catch (e) { }
                     jetHideStaleBanner(); jetHideCacheNotice_(); jetCacheBackupRaw = null; jetCacheBackupKey = '';
-                    setSyncStatus('ok', `✅ محدث من السحابة (${myOrders.length} شحنة) — آخر تحديث ${jetClockText_()} ✓`);
+                    setSyncStatus('ok', `✅ محدث من السحابة (${myOrders.length} شحنة) ✓`);
                 } else {
                     setSyncStatus('error', '❌ تعذر قراءة البيانات من السحابة — الجلسة أو الاتصال (شحناتك غير محدثة)');
                     jetRestoreCacheBackup_();
