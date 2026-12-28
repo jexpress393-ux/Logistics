@@ -1789,6 +1789,9 @@
                 // (المهم) صورة اللي بنبعته بالفعل، بناخدها قبل الشبكة.
                 // أي تعديل يحصل بعد كده مش هيتحسب محفوظ، فهيتبعت في الدورة اللي بعدها
                 const sentSnapshot = jetSnapshotOrders(ordersData);
+                // (سرعة) الشاشة تتحدّث فورًا قبل الشبكة: الصفوف اللي اتغيرت تتظبط هنا بدل ما نستنى رد الشيت
+                if (patches.length) { try { patches.forEach(function (p) { jetPatchOrderRow(p.awb); }); jetRefreshKPIsOnly(); } catch (e) { } }
+                const jetOptimisticPatched = true;
 
                 if (patches.length) {
                     const res = await fetch(PRIME_CLOUD_URLS.OPS_DB, {
