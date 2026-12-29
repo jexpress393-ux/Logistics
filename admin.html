@@ -3404,8 +3404,10 @@
                 if (gbEmpty) gbEmpty.innerHTML = '';
                 return;
             }
-            if (el) el.innerText = `${PRIME_CLOUD_URLS.OPS_DB}?merchant=${encodeURIComponent(merCode)}&store=${encodeURIComponent(storeName)}&platform=${platform}`;
-            if (jetNameEl_) jetNameEl_.innerText = 'المنصة المختارة: ' + (jetPlatNames_[platform] || platform);
+            // jetWebhookKeyPage: المفتاح بيتحط في الرابط لما يكون متضبط
+            const jetKey_ = String(window.JET_WEBHOOK_KEY || '');
+            if (el) el.innerText = `${PRIME_CLOUD_URLS.OPS_DB}?merchant=${encodeURIComponent(merCode)}&store=${encodeURIComponent(storeName)}&platform=${platform}` + (jetKey_ ? '&key=' + encodeURIComponent(jetKey_) : '');
+            if (jetNameEl_) jetNameEl_.innerText = 'المنصة المختارة: ' + (jetPlatNames_[platform] || platform) + ' — الروابط القديمة شغالة دلوقتي، ولما يتفعّل المفتاح لازم تولّد رابط جديد من هنا.';
 
             const guideBox = document.getElementById('admin-platform-guide');
             if (guideBox) {
