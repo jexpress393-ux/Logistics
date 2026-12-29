@@ -808,6 +808,7 @@
                             <div>
                                 <label class="font-bold text-slate-600 block mb-1">اختر المنصة المراد ربطها:</label>
                                 <select id="webhook-platform-select" onchange="updateMerchantWebhookUrl()" class="w-full p-2.5 border border-cyan-300 rounded-xl bg-cyan-50/70 font-black text-cyan-950 outline-none">
+                                    <option value="" disabled selected>— اختر المنصة —</option>
                                     <option value="egateway">E-Gateway (إي جيت واي - مباشر) ⚡</option>
                                     <option value="shopify">Shopify (شوبيفاي)</option>
                                     <option value="easyorder">EasyOrder (إيزي أوردر)</option>
@@ -825,6 +826,7 @@
                             <div class="bg-slate-900 text-cyan-400 p-3.5 rounded-xl font-mono text-[11px] break-all leading-relaxed border border-slate-700" dir="ltr">
                                 <span id="generated-webhook-url"></span>
                             </div>
+                            <div id="generated-webhook-platform-name" class="mt-1 text-[11px] font-black text-cyan-700"></div>
                         </div>
 
                         <div class="flex flex-wrap gap-2">
@@ -1307,7 +1309,7 @@
             if (source === 'Shopify') return `<span class="px-1.5 py-0.5 rounded-md bg-[#95BF47]/20 text-[#5a7d1e] text-[10px] font-black inline-flex items-center gap-1 mr-1"><i class="fa-brands fa-shopify"></i> Shopify</span>`;
             if (source === 'EasyOrder') return `<span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-black inline-block mr-1">EasyOrder</span>`;
             if (source === 'WooCommerce') return `<span class="px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[10px] font-black inline-block mr-1">WooCommerce</span>`;
-            return `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold inline-block mr-1">${source || 'يدوي'}</span>`;
+            return `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold inline-block mr-1">${source || 'غير معروف'}</span>`;
         }
 
         function getFormattedNow() {
@@ -1374,7 +1376,7 @@
             return {
                 ...o,
                 awb: String(o.awb || '').trim(),
-                source: o.source || (String(o.awb).startsWith('EGW') ? 'E-Gateway' : 'بوابة العميل'),
+                source: o.source || 'غير معروف', // jetSourceFix: مفيش استنتاج من بادئة البوليصة
                 merchant: String(o.merchant || currentMerchant.store).trim(),
                 recipient: String(o.recipient || 'عميل').trim(),
                 phone: String(o.phone || ''),
@@ -1662,9 +1664,20 @@
         }
 
         function updateMerchantWebhookUrl() {
-            const platform = document.getElementById('webhook-platform-select')?.value || 'egateway';
+            const platform = document.getElementById('webhook-platform-select')?.value || '';
+            // jetSourceFix: لازم اختيار منصة صريح قبل توليد الرابط
+            const jetPlatNames_ = { egateway: 'E-Gateway', shopify: 'Shopify', easyorder: 'EasyOrder', woocommerce: 'WooCommerce' };
+            const jetNameEl_ = document.getElementById('generated-webhook-platform-name');
+            if (!platform) {
+                const elEmpty = document.getElementById('generated-webhook-url');
+                if (elEmpty) elEmpty.innerText = 'اختر المنصة أولًا لتوليد الرابط';
+                if (jetNameEl_) jetNameEl_.innerText = '';
+                if (document.getElementById('webhook-merchant-id')) document.getElementById('webhook-merchant-id').value = currentMerchant.code;
+                return;
+            }
             const url = `${JET_CLOUD_URLS.OPS_DB}?merchant=${encodeURIComponent(currentMerchant.code)}&store=${encodeURIComponent(currentMerchant.store)}&platform=${platform}`;
             if (document.getElementById('generated-webhook-url')) document.getElementById('generated-webhook-url').innerText = url;
+            if (jetNameEl_) jetNameEl_.innerText = 'المنصة المختارة: ' + (jetPlatNames_[platform] || platform);
             if (document.getElementById('webhook-merchant-id')) document.getElementById('webhook-merchant-id').value = currentMerchant.code;
 
             const guides = {
@@ -1694,7 +1707,7 @@
             if (box) box.innerHTML = (guides[platform] || guides.egateway).map(step => `<div class="p-2.5 rounded-xl bg-slate-50 border">${step}</div>`).join('');
         }
 
-        function copyMerchantWebhookUrl() { navigator.clipboard.writeText(document.getElementById('generated-webhook-url')?.innerText || ''); alert('✅ تم نسخ رابط الربط الفعلي بنجاح!'); }
+        function copyMerchantWebhookUrl() { const _p = document.getElementById('webhook-platform-select')?.value || ''; if (!_p) return alert('⚠️ اختر المنصة أولًا عشان الرابط يبقى صح — الرابط الحالي مش مربوط بمنصة.'); navigator.clipboard.writeText(document.getElementById('generated-webhook-url')?.innerText || ''); alert('✅ تم نسخ رابط الربط الفعلي بنجاح!'); }
         function copyMerchantCodeOnly() { navigator.clipboard.writeText(currentMerchant.code); alert(`✅ تم نسخ كود المتجر (${currentMerchant.code})!`); }
 
         // =========================================================================
@@ -1989,12 +2002,13 @@
             const shpC = myOrders.filter(o => o.source === 'Shopify').length;
             const ezC = myOrders.filter(o => o.source === 'EasyOrder').length;
             const wooC = myOrders.filter(o => o.source === 'WooCommerce').length;
+            const unkC = myOrders.filter(o => !o.source || o.source === 'غير معروف').length;
 
             document.getElementById('kpi-ready-balance').innerText = readyBalance.toLocaleString() + ' ج.م';
             document.getElementById('kpi-total-orders').innerText = myOrders.length + ' شحنة';
             document.getElementById('kpi-delivery-rate').innerText = `نسبة التسليم: ${rate}%`;
-            document.getElementById('kpi-synced-orders').innerText = (egwC + shpC + ezC + wooC) + ' أوردر';
-            document.getElementById('kpi-platforms-breakdown').innerText = `${egwC} E-Gateway • ${shpC} Shopify • ${ezC} EasyOrder`;
+            document.getElementById('kpi-synced-orders').innerText = (egwC + shpC + ezC + wooC + unkC) + ' أوردر';
+            document.getElementById('kpi-platforms-breakdown').innerText = `${egwC} E-Gateway • ${shpC} Shopify • ${ezC} EasyOrder • ${wooC} WooCommerce • ${unkC} غير معروف`;
             document.getElementById('kpi-settled-total').innerText = settledTotal.toLocaleString() + ' ج.م';
             document.getElementById('kpi-pending-value').innerText = pendingValue.toLocaleString() + ' ج.م';
 
