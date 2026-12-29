@@ -1411,15 +1411,15 @@
 
         // (سرعة) تحديث فوري على الشاشة قبل الشبكة — ولو الحفظ فشل بنرجّع الشاشة زي ما كانت
         async function safelyMutateOrdersInCloud(mutatorFn, successMsg) {
-            const jetPrevOrders_ = myOrders.map(function (o) { return Object.assign({}, o); });
+            const jetPrevOrders_ = JSON.parse(JSON.stringify(myOrders));
             try {
-                const jetLocal_ = mutatorFn(myOrders.map(function (o) { return Object.assign({}, o); })) || myOrders;
+                const jetLocal_ = mutatorFn(JSON.parse(JSON.stringify(myOrders))) || myOrders;
                 myOrders = jetLocal_.filter(function (o) { return isSameMerchantStore(o.merchant, currentMerchant.store); });
                 renderAll();
                 setSyncStatus('saving', '⏳ اتحدّث على الشاشة — جاري الحفظ في الشيت...');
             } catch (e) { }
             try {
-                return await jetSaveOrdersInner_(mutatorFn, successMsg);
+                return await jetSaveOrdersInner_(mutatorFn, successMsg, jetPrevOrders_);
             } catch (e) {
                 myOrders = jetPrevOrders_;
                 renderAll();
@@ -1427,11 +1427,11 @@
                 throw e;
             }
         }
-        async function jetSaveOrdersInner_(mutatorFn, successMsg) {
+        async function jetSaveOrdersInner_(mutatorFn, successMsg, jetBaseOrders) {
             setSyncStatus('saving', '⏳ جاري الحفظ الآمن في السحابة...');
             // (سرعة) مفيش GET قبل الحفظ: بنبني على نسخة التاجر المحلية، وبنبعت الحقول اللي اتغيرت بس
             // الصفوف بتتبعت حقول محددة (fields) لكل بوليصة، فمفيش خطر نكتب فوق تعديل حد تاني
-            let allOrders = myOrders.map(function (o) { return Object.assign({}, o); });
+            let allOrders = (jetBaseOrders || myOrders).map(function (o) { return JSON.parse(JSON.stringify(o)); });
 
             const beforeSnap = {};
             allOrders.forEach(o => { if (o && o.awb) beforeSnap[String(o.awb).toUpperCase()] = JSON.stringify(o); });
