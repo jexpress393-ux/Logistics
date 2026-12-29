@@ -1675,9 +1675,11 @@
                 if (document.getElementById('webhook-merchant-id')) document.getElementById('webhook-merchant-id').value = currentMerchant.code;
                 return;
             }
-            const url = `${JET_CLOUD_URLS.OPS_DB}?merchant=${encodeURIComponent(currentMerchant.code)}&store=${encodeURIComponent(currentMerchant.store)}&platform=${platform}`;
+            // jetWebhookKeyPage: المفتاح بيتحط في الرابط لما يكون متضبط
+            const jetKey_ = String(window.JET_WEBHOOK_KEY || '');
+            const url = `${JET_CLOUD_URLS.OPS_DB}?merchant=${encodeURIComponent(currentMerchant.code)}&store=${encodeURIComponent(currentMerchant.store)}&platform=${platform}` + (jetKey_ ? '&key=' + encodeURIComponent(jetKey_) : '');
             if (document.getElementById('generated-webhook-url')) document.getElementById('generated-webhook-url').innerText = url;
-            if (jetNameEl_) jetNameEl_.innerText = 'المنصة المختارة: ' + (jetPlatNames_[platform] || platform);
+            if (jetNameEl_) jetNameEl_.innerText = 'المنصة المختارة: ' + (jetPlatNames_[platform] || platform) + ' — الروابط القديمة شغالة دلوقتي، ولما يتفعّل المفتاح لازم تولّد رابط جديد من هنا.';
             if (document.getElementById('webhook-merchant-id')) document.getElementById('webhook-merchant-id').value = currentMerchant.code;
 
             const guides = {
