@@ -2443,9 +2443,9 @@
             }).join('');
             recalcMerchantSheetSummary(); openModal('modal-merchant-sheet');
         }
-        function toggleAllMerchantOrders(c) { document.querySelectorAll('.ms-order-cb:not(:disabled)').forEach(cb => cb.checked = c); recalcMerchantSheetSummary(); }
+        function toggleAllMerchantOrders(c) { document.querySelectorAll('#ms-orders-tbody .ms-order-cb:not(:disabled)').forEach(cb => cb.checked = c); recalcMerchantSheetSummary(); }
         function recalcMerchantSheetSummary() {
-            const cbs = document.querySelectorAll('.ms-order-cb:checked');
+            const cbs = document.querySelectorAll('#ms-orders-tbody .ms-order-cb:checked');
             let totalPaid = 0, totalFees = 0, returnsCount = 0, netDue = 0;
             cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)], fin = calcOrderFinancials(o); totalPaid += parseFloat(o.paid) || 0; totalFees += fin.effectiveFee; if (String(o.status).includes('مرتجع')) returnsCount++; netDue += fin.netMerchant; });
             document.getElementById('ms-count').innerText = cbs.length;
@@ -2455,7 +2455,7 @@
             document.getElementById('ms-net-due').innerText = netDue.toLocaleString() + ' ج.م';
         }
         function settleSelectedMerchantOrders() {
-            const cbs = document.querySelectorAll('.ms-order-cb:checked');
+            const cbs = document.querySelectorAll('#ms-orders-tbody .ms-order-cb:checked');
             if (cbs.length === 0) return alert('حدد أوردراً واحداً على الأقل');
             let netDue = 0;
             cbs.forEach(cb => { const o = ordersData[parseInt(cb.dataset.idx)]; netDue += calcOrderFinancials(o).netMerchant; o.settledMerchant = true; if (o.status === 'تم الإلغاء وسيتم الإرجاع للتاجر') { try { syncWarehouseStockForOrder(o, 'تم الإلغاء'); } catch (e) { } } });
@@ -3942,7 +3942,7 @@
         function jetExportMerchantSheetExcel() {
             const node = document.getElementById('merchant-invoice-printable');
             if (!node) return alert('مفيش بيانات للتصدير');
-            const cbs = document.querySelectorAll('.ms-order-cb:checked');
+            const cbs = document.querySelectorAll('#ms-orders-tbody .ms-order-cb:checked');
             if (cbs.length === 0) return alert('حدد أوردراً أو أكثر للتصدير');
             const keep = {};
             cbs.forEach(cb => { keep[String(cb.dataset.idx)] = true; });
