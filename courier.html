@@ -971,7 +971,7 @@
             return {
                 ...o,
                 awb: String(o.awb || '').trim(),
-                source: o.source || 'يدوي',
+                source: o.source || 'غير معروف', // jetSourceFix
                 merchant: String(o.merchant || '').trim(),
                 recipient: String(o.recipient || 'عميل').trim(),
                 phone: String(o.phone || ''),
