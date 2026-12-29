@@ -561,7 +561,7 @@
                     <div class="bg-white p-4 sm:p-5 rounded-2xl border-2 border-cyan-500/40 shadow-sm">
                         <div class="flex justify-between items-start">
                             <div>
-                                <span class="text-xs font-extrabold text-cyan-700">أوردرات E-Gateway والمتاجر</span>
+                                <span class="text-xs font-extrabold text-cyan-700">أوردرات المتاجر</span>
                                 <h3 id="kpi-shopify-orders" class="text-xl sm:text-2xl font-black text-slate-900 mt-1">0 أوردر</h3>
                             </div>
                             <div class="w-11 h-11 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-center p-1" id="kpi-egw-logo-slot"></div>
@@ -955,6 +955,7 @@
                             <div>
                                 <label class="font-bold text-slate-600 block mb-1">اختر المنصة:</label>
                                 <select id="webhook-platform-select" onchange="updateWebhookUrl()" class="w-full p-2.5 border rounded-xl bg-cyan-50 font-black text-cyan-900 border-cyan-300">
+                                    <option value="" disabled selected>— اختر المنصة —</option>
                                     <option value="egateway">E-Gateway (إي جيت واي - مباشر) ⚡</option>
                                     <option value="shopify">Shopify (شوبيفاي)</option>
                                     <option value="easyorder">EasyOrder (إيزي أوردر)</option>
@@ -963,6 +964,7 @@
                             </div>
                         </div>
                         <div class="bg-slate-900 text-cyan-400 p-3.5 rounded-xl font-mono text-[11px] break-all" dir="ltr"><span id="generated-webhook-url"></span></div>
+                        <div id="generated-webhook-platform-name" class="mt-1 text-[11px] font-black text-cyan-700"></div>
                         <button onclick="copyWebhookUrl()" class="w-full py-2.5 bg-brand hover-bg-brand text-white rounded-xl font-black text-xs shadow flex items-center justify-center gap-2"><i class="fa-regular fa-copy"></i> نسخ رابط الربط الفعلي للتاجر</button>
                     </div>
 
@@ -1442,7 +1444,7 @@
             return {
                 ...o,
                 awb: String(o.awb || '').trim(),
-                source: o.source || (String(o.awb).startsWith('EGW') ? 'E-Gateway' : 'يدوي'),
+                source: o.source || 'غير معروف', // jetSourceFix: مفيش استنتاج من بادئة البوليصة
                 merchant: String(o.merchant || 'بدون تاجر').trim(),
                 recipient: String(o.recipient || 'عميل').trim(),
                 phone: String(o.phone || ''), altPhone: String(o.altPhone || '').trim(), qty: parseInt(o.qty) > 0 ? parseInt(o.qty) : 0,
@@ -1895,7 +1897,7 @@
             if (source === 'Shopify') return `<span class="px-1.5 py-0.5 rounded-md bg-[#95BF47]/20 text-[#5a7d1e] text-[10px] font-black inline-flex items-center gap-1 mr-1"><i class="fa-brands fa-shopify"></i><span>Shopify</span></span>`;
             if (source === 'EasyOrder') return `<span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-black inline-block mr-1">EasyOrder</span>`;
             if (source === 'WooCommerce') return `<span class="px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[10px] font-black inline-block mr-1">WooCommerce</span>`;
-            return `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold inline-block mr-1">${source || 'يدوي'}</span>`;
+            return `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold inline-block mr-1">${source || 'غير معروف'}</span>`;
         }
 
         // =========================================================================
@@ -3289,7 +3291,9 @@
             const safeCashNow = finStats.totalCouriersCash + currentWithdrawableProfit + Math.max(0, finStats.totalMerchantsDues);
             const egwCount = ordersData.filter(o => o.source === 'E-Gateway').length;
             const shpCount = ordersData.filter(o => o.source === 'Shopify').length;
-            const ezCount = ordersData.filter(o => o.source === 'EasyOrder' || o.source === 'WooCommerce').length;
+            const ezCount = ordersData.filter(o => o.source === 'EasyOrder').length;
+            const wooCount = ordersData.filter(o => o.source === 'WooCommerce').length;
+            const unkCount = ordersData.filter(o => !o.source || o.source === 'غير معروف').length;
 
             document.getElementById('kpi-total-cod').innerText = finStats.totalCouriersCash.toLocaleString() + ' ج.م';
             try {
@@ -3306,8 +3310,8 @@
             } catch (e) { }
             document.getElementById('kpi-merchant-dues').innerText = finStats.totalMerchantsDues.toLocaleString() + ' ج.م';
             document.getElementById('kpi-company-profit').innerText = currentWithdrawableProfit.toLocaleString() + ' ج.م';
-            document.getElementById('kpi-shopify-orders').innerText = (egwCount + shpCount + ezCount) + ' أوردر';
-            document.getElementById('kpi-platforms-breakdown').innerText = `${egwCount} E-Gateway • ${shpCount} Shopify • ${ezCount} أخرى`;
+            document.getElementById('kpi-shopify-orders').innerText = (egwCount + shpCount + ezCount + wooCount + unkCount) + ' أوردر';
+            document.getElementById('kpi-platforms-breakdown').innerText = `${egwCount} E-Gateway • ${shpCount} Shopify • ${ezCount} EasyOrder • ${wooCount} WooCommerce • ${unkCount} غير معروف`;
 
             document.getElementById('stat-total-orders').innerText = ordersData.length;
             document.getElementById('stat-new-orders').innerText = ordersData.filter(o => ['جديد', 'قيد التأكيد', 'جاهز للشحن'].includes(o.status)).length;
@@ -3387,10 +3391,21 @@
             const merCode = document.getElementById('webhook-merchant-select')?.value || 'MER-101';
             const merObj = merchantsData.find(m => m.code === merCode);
             const storeName = merObj ? merObj.store : companyProfile.name;
-            const platform = document.getElementById('webhook-platform-select')?.value || 'egateway';
+            const platform = document.getElementById('webhook-platform-select')?.value || '';
 
             const el = document.getElementById('generated-webhook-url');
+            // jetSourceFix: لازم اختيار منصة صريح قبل توليد الرابط
+            const jetPlatNames_ = { egateway: 'E-Gateway', shopify: 'Shopify', easyorder: 'EasyOrder', woocommerce: 'WooCommerce' };
+            const jetNameEl_ = document.getElementById('generated-webhook-platform-name');
+            if (!platform) {
+                if (el) el.innerText = 'اختر المنصة أولًا لتوليد الرابط';
+                if (jetNameEl_) jetNameEl_.innerText = '';
+                const gbEmpty = document.getElementById('admin-platform-guide');
+                if (gbEmpty) gbEmpty.innerHTML = '';
+                return;
+            }
             if (el) el.innerText = `${PRIME_CLOUD_URLS.OPS_DB}?merchant=${encodeURIComponent(merCode)}&store=${encodeURIComponent(storeName)}&platform=${platform}`;
+            if (jetNameEl_) jetNameEl_.innerText = 'المنصة المختارة: ' + (jetPlatNames_[platform] || platform);
 
             const guideBox = document.getElementById('admin-platform-guide');
             if (guideBox) {
@@ -3403,7 +3418,7 @@
                 guideBox.innerHTML = guides[platform] || guides.egateway;
             }
         }
-        function copyWebhookUrl() { navigator.clipboard.writeText(document.getElementById('generated-webhook-url').innerText); alert('✅ تم نسخ رابط الربط الفعلي بنجاح!'); }
+        function copyWebhookUrl() { const _p = document.getElementById('webhook-platform-select')?.value || ''; if (!_p) return alert('⚠️ اختر المنصة أولًا عشان الرابط يبقى صح — الرابط الحالي مش مربوط بمنصة.'); navigator.clipboard.writeText(document.getElementById('generated-webhook-url').innerText); alert('✅ تم نسخ رابط الربط الفعلي بنجاح!'); }
 
         // =========================================================================
         // 6. ملف الشركة الرسمي + الحفظ الفعلي الحقيقي في Google Sheets (1_Core_DB)
