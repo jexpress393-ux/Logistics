@@ -3964,6 +3964,8 @@
             printRoot.innerHTML = sourceEl.innerHTML;
             await Promise.all([preparePrintCopyForPrinting(document.getElementById('print-mount-root')), new Promise(res => setTimeout(res, 120))]);
             window.print();
+            // jetPrintRootClear: بنفضّي نسخة الطباعة بعد ما نخلص عشان مايفضلش تشيك بوكس قديم يتعدّ في الإجماليات
+            setTimeout(function () { try { printRoot.innerHTML = ''; } catch (e) { } }, 1500);
         }
 
         function openMerchantModal(editIdx = -1) {
