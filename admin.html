@@ -3353,7 +3353,30 @@
                 if (__dkw > 0) { __dkn.innerText = 'منها ' + __dkw.toLocaleString() + ' ج.م لسه مع المناديب'; __dkn.style.display = ''; }
                 else { __dkn.innerText = ''; __dkn.style.display = 'none'; }
             }
-            document.getElementById('kpi-company-profit').innerText = currentWithdrawableProfit.toLocaleString() + ' ج.م';
+            // jetProfitCollected: كارت الربح يعرض المحصّل فعلاً بس، واللي لسه مع المناديب يبان سطر تحت
+            const __prDeliv = ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'];
+            let __profitPending = 0;
+            ordersData.forEach(o => {
+                if (o.settledCourier) return;
+                if (!__prDeliv.includes(o.status)) return;
+                __profitPending += calcOrderFinancials(o).companyNet;
+            });
+            const __profitShown = Math.max(0, currentWithdrawableProfit - __profitPending);
+            document.getElementById('kpi-company-profit').innerText = __profitShown.toLocaleString() + ' ج.م';
+            let __pcn = document.getElementById('kpi-company-profit-note');
+            if (!__pcn) {
+                const __pcc = document.getElementById('kpi-company-profit');
+                if (__pcc && __pcc.parentNode) {
+                    __pcn = document.createElement('div');
+                    __pcn.id = 'kpi-company-profit-note';
+                    __pcn.className = 'mt-1 text-[11px] font-bold text-amber-600';
+                    __pcc.parentNode.insertBefore(__pcn, __pcc.nextSibling);
+                }
+            }
+            if (__pcn) {
+                if (__profitPending > 0) { __pcn.innerText = 'منها ' + __profitPending.toLocaleString() + ' ج.م لسه مع المناديب'; __pcn.style.display = ''; }
+                else { __pcn.innerText = ''; __pcn.style.display = 'none'; }
+            }
             document.getElementById('kpi-shopify-orders').innerText = (egwCount + shpCount + ezCount + wooCount + unkCount) + ' أوردر';
             document.getElementById('kpi-platforms-breakdown').innerText = `${egwCount} E-Gateway • ${shpCount} Shopify • ${ezCount} EasyOrder • ${wooCount} WooCommerce • ${unkCount} غير معروف`;
 
