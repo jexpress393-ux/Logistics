@@ -3396,30 +3396,6 @@
             });
             const __custCompany = __custPaid - __custMerchant - __custSettledM;
             const __custProfit = __custCompany - __custComm;
-            // jetCustodySplitDash: نفس شريط شاشة المناديب تحت كارت إجمالي التحصيلات في الداشبورد
-            const __fmtD = function (v) { return Math.round(v).toLocaleString(); };
-            let __dcsEl = document.getElementById('jet-custody-split-dash');
-            if (!__dcsEl) {
-                const __codEl = document.getElementById('kpi-total-cod');
-                const __codCard = __codEl && __codEl.closest('.rounded-2xl');
-                const __codRow = __codCard && __codCard.parentNode;
-                if (__codRow && __codRow.parentNode) {
-                    __dcsEl = document.createElement('div');
-                    __dcsEl.id = 'jet-custody-split-dash';
-                    __dcsEl.className = 'bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] font-bold text-amber-800';
-                    __codRow.parentNode.insertBefore(__dcsEl, __codRow.nextSibling);
-                }
-            }
-            if (__dcsEl) {
-                __dcsEl.innerHTML = '<div class="flex flex-wrap gap-x-4 gap-y-1">'
-                    + '<span>كاش مع المناديب: <b>' + __fmtD(__custPaid) + ' ج.م</b></span>'
-                    + '<span>صافي مستحق للتجار: <b>' + __fmtD(__custMerchant) + ' ج.م</b></span>'
-                    + '<span>عمولة المناديب: <b>' + __fmtD(__custComm) + ' ج.م</b></span>'
-                    + '<span>صافي ربح الشركة: <b>' + __fmtD(__custProfit) + ' ج.م</b></span>'
-                    + '<span>شحنات اتورّدت وكاشها لسه مع المندوب: <b>' + __fmtD(__custSettledM) + ' ج.م</b></span>'
-                    + '</div>'
-                    + '<div class="text-[10px] text-amber-700 mt-0.5">' + __fmtD(__custPaid) + ' = ' + __fmtD(__custMerchant) + ' + ' + __fmtD(__custComm) + ' + ' + __fmtD(__custProfit) + ' + ' + __fmtD(__custSettledM) + '</div>';
-            }
             const __csEl = document.getElementById('jet-custody-split');
             if (__csEl) {
                 const __fmt = function (v) { return Math.round(v).toLocaleString(); };
