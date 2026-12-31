@@ -2027,9 +2027,26 @@
             document.getElementById('stmt-settled').innerText = settledTotal.toLocaleString() + ' ج.م';
             document.getElementById('stmt-net').innerText = readyBalance.toLocaleString() + ' ج.م';
 
-            document.getElementById('finance-orders-tbody').innerHTML = myOrders.length === 0
+            // jetStmtFilter: كشف التوريد يعرض الأوردرات المنتهية اللي نقديتها استلمناها بس، والباقي بيبان في سطر توضيحي
+            const stmtRows = myOrders.filter(function (o) { return !o.moneyPending && o.settledCourier === true && finalizedStatuses.includes(o.status); });
+            const stmtWithCouriers = myOrders.filter(function (o) { return !o.moneyPending && o.settledCourier !== true && finalizedStatuses.includes(o.status); }).reduce(function (s, o) { return s + (calcOrderFinancials(o).netMerchant || 0); }, 0);
+            let __sn = document.getElementById('stmt-dues-note');
+            if (!__sn) {
+                __sn = document.createElement('div');
+                __sn.id = 'stmt-dues-note';
+                __sn.className = 'no-print text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5';
+                __sn.innerHTML = 'منها <span id="stmt-with-couriers">0</span> ج.م لسه مع المناديب — مش ظاهرة في الكشف لحد ما نستلم النقدية';
+                const __tb = document.getElementById('finance-orders-tbody');
+                const __wrap = __tb && __tb.closest('.table-responsive-scroll');
+                if (__wrap && __wrap.parentNode) __wrap.parentNode.insertBefore(__sn, __wrap);
+            }
+            if (__sn) {
+                if (stmtWithCouriers > 0) { document.getElementById('stmt-with-couriers').innerText = stmtWithCouriers.toLocaleString(); __sn.style.display = ''; }
+                else { __sn.style.display = 'none'; }
+            }
+            document.getElementById('finance-orders-tbody').innerHTML = stmtRows.length === 0
                 ? `<tr><td colspan="10" class="p-6 text-center text-slate-400 font-bold">لا توجد شحنات في كشف الحساب حتى الآن</td></tr>`
-                : myOrders.map(o => {
+                : stmtRows.map(o => {
                     const fin = calcOrderFinancials(o);
                     const mp = o.moneyPending === true;
                     return `<tr class="${o.settledMerchant ? 'bg-slate-50 opacity-75' : ''}">
