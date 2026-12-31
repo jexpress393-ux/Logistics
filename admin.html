@@ -3293,7 +3293,8 @@
             const currentWithdrawableProfit = finStats.currentWithdrawableProfit;
             const accumulatedHistoricalProfit = finStats.totalOperatingProfit;
             const totalOut = finStats.totalPartnersPaid + finStats.ownerWithdrawals + settledMerchantsPayouts + finStats.operatingExpenses;
-            const safeCashNow = finStats.totalCouriersCash + currentWithdrawableProfit + Math.max(0, finStats.totalMerchantsDues);
+            // jetDuesCollected: الكاش الآمن = كاش المناديب + الأرباح + المستحق المحصّل من التجار بس (اللي لسه مع المناديب متحسبش مرتين)
+            const safeCashNow = finStats.totalCouriersCash + currentWithdrawableProfit + Math.max(0, (finStats.merchantsDuesCollected != null ? finStats.merchantsDuesCollected : finStats.totalMerchantsDues));
             const egwCount = ordersData.filter(o => o.source === 'E-Gateway').length;
             const shpCount = ordersData.filter(o => o.source === 'Shopify').length;
             const ezCount = ordersData.filter(o => o.source === 'EasyOrder').length;
