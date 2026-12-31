@@ -2334,6 +2334,13 @@
             return ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)).reduce((sum, o) => sum + calcOrderFinancials(o).netMerchant, 0);
         }
 
+        // jetMerchantDues: تقسيم مستحق كل تاجر لمحصّل ولسه مع المناديب
+        function calcMerchantDuesSplit(storeName) {
+            const rows = ordersData.filter(o => isSameMerchantStore(o.merchant, storeName) && !o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status));
+            let collected = 0, withCouriers = 0;
+            rows.forEach(o => { const nm = calcOrderFinancials(o).netMerchant; if (o.settledCourier) collected += nm; else withCouriers += nm; });
+            return { collected: collected, withCouriers: withCouriers, total: collected + withCouriers };
+        }
         function renderMerchants() {
             const tbody = document.getElementById('merchants-tbody');
             if (merchantsData.length === 0) {
@@ -2343,7 +2350,7 @@
                 updateSelectedMerchantsCount(); return;
             }
             tbody.innerHTML = !jetPanelBuilt.merchants ? '' : merchantsData.map((m, idx) => {
-                const merOrdersCount = ordersData.filter(o => isSameMerchantStore(o.merchant, m.store)).length, balance = calcMerchantBalance(m.store);
+                const merOrdersCount = ordersData.filter(o => isSameMerchantStore(o.merchant, m.store)).length, balance = calcMerchantBalance(m.store), __mSplit = calcMerchantDuesSplit(m.store);
                 const waLink = buildWhatsAppLink(m.phone, `مرحباً ${m.owner || m.store}، معك إدارة ${companyProfile.name}`);
                 return `<tr class="hover:bg-slate-50">
                     <td class="p-3.5 text-center"><input type="checkbox" class="merchant-row-cb w-4 h-4 rounded accent-red-600 cursor-pointer" data-idx="${idx}" onchange="updateSelectedMerchantsCount()"></td>
@@ -2353,7 +2360,7 @@
                     <td class="p-3.5 font-extrabold text-emerald-600">${m.discount > 0 ? 'خصم ' + m.discount + ' ج.م' : 'سعر أساسي'}</td>
                     <td class="p-3.5 font-black">${merOrdersCount} أوردر</td>
                     <td class="p-3.5"><div class="flex items-center gap-1">${getSourceBadgeHTML('E-Gateway')}${m.shopify ? getSourceBadgeHTML('Shopify') : ''}</div></td>
-                    <td class="p-3.5 font-black text-base ${balance >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${balance.toLocaleString()} ج.م</td>
+                    <td class="p-3.5 font-black text-base ${balance >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${__mSplit.collected.toLocaleString()} ج.م${__mSplit.withCouriers > 0 ? `<div class="mt-0.5 text-[10px] font-bold text-amber-600">منها ${__mSplit.withCouriers.toLocaleString()} ج.م لسه مع المناديب</div>` : ''}</td>
                     <td class="p-3.5"><div class="flex items-center justify-center gap-1.5">
                         <button onclick="openMerchantSheetModal('${m.store}')" class="px-3 py-1.5 bg-purple-600 text-white rounded-lg font-bold text-[11px]">أوردراته وفاتورة PDF</button>
                         <a href="${waLink}" target="_blank" class="w-7 h-7 bg-emerald-50 text-emerald-700 rounded-lg flex items-center justify-center" title="واتساب"><i class="fa-brands fa-whatsapp"></i></a>
@@ -2362,7 +2369,7 @@
                     </div></td>
                 </tr>`;
             }).join('');
-            document.getElementById('overview-merchants-list').innerHTML = merchantsData.map(m => `<div class="p-3 rounded-xl bg-slate-50 border flex items-center justify-between"><div><button onclick="openMerchantSheetModal('${m.store}')" class="font-extrabold text-slate-900 underline">${m.store}</button><div class="text-[10px] text-slate-400">خصم: ${m.discount} ج.م</div></div><div class="text-left"><div class="font-black text-emerald-600 text-sm">${calcMerchantBalance(m.store).toLocaleString()} ج.م</div><button onclick="openMerchantSheetModal('${m.store}')" class="text-[10px] text-brand font-bold underline">الفاتورة</button></div></div>`).join('');
+            document.getElementById('overview-merchants-list').innerHTML = merchantsData.map(m => `<div class="p-3 rounded-xl bg-slate-50 border flex items-center justify-between"><div><button onclick="openMerchantSheetModal('${m.store}')" class="font-extrabold text-slate-900 underline">${m.store}</button><div class="text-[10px] text-slate-400">خصم: ${m.discount} ج.م</div></div><div class="text-left"><div class="font-black text-emerald-600 text-sm">${calcMerchantDuesSplit(m.store).collected.toLocaleString()} ج.م${calcMerchantDuesSplit(m.store).withCouriers > 0 ? `<div class="mt-0.5 text-[10px] font-bold text-amber-600">منها ${calcMerchantDuesSplit(m.store).withCouriers.toLocaleString()} ج.م لسه مع المناديب</div>` : ''}</div><button onclick="openMerchantSheetModal('${m.store}')" class="text-[10px] text-brand font-bold underline">الفاتورة</button></div></div>`).join('');
             document.getElementById('badge-merchants').innerText = merchantsData.length;
             updateSelectedMerchantsCount();
         }
