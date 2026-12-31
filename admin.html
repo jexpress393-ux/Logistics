@@ -3328,7 +3328,23 @@
                     }
                 }
             } catch (e) { }
-            document.getElementById('kpi-merchant-dues').innerText = finStats.totalMerchantsDues.toLocaleString() + ' ج.م';
+            // jetDuesKpi: الكارت الرئيسي يعرض المحصّل بس، وتحته سطر باللي لسه مع المناديب
+            document.getElementById('kpi-merchant-dues').innerText = (finStats.merchantsDuesCollected != null ? finStats.merchantsDuesCollected : finStats.totalMerchantsDues).toLocaleString() + ' ج.م';
+            let __dkn = document.getElementById('kpi-merchant-dues-note');
+            if (!__dkn) {
+                const __dkc = document.getElementById('kpi-merchant-dues');
+                if (__dkc && __dkc.parentNode) {
+                    __dkn = document.createElement('div');
+                    __dkn.id = 'kpi-merchant-dues-note';
+                    __dkn.className = 'mt-1 text-[11px] font-bold text-amber-600';
+                    __dkc.parentNode.insertBefore(__dkn, __dkc.nextSibling);
+                }
+            }
+            if (__dkn) {
+                const __dkw = finStats.merchantsDuesWithCouriers || 0;
+                if (__dkw > 0) { __dkn.innerText = 'منها ' + __dkw.toLocaleString() + ' ج.م لسه مع المناديب'; __dkn.style.display = ''; }
+                else { __dkn.innerText = ''; __dkn.style.display = 'none'; }
+            }
             document.getElementById('kpi-company-profit').innerText = currentWithdrawableProfit.toLocaleString() + ' ج.م';
             document.getElementById('kpi-shopify-orders').innerText = (egwCount + shpCount + ezCount + wooCount + unkCount) + ' أوردر';
             document.getElementById('kpi-platforms-breakdown').innerText = `${egwCount} E-Gateway • ${shpCount} Shopify • ${ezCount} EasyOrder • ${wooCount} WooCommerce • ${unkCount} غير معروف`;
@@ -3343,7 +3359,23 @@
             document.getElementById('tr-current-profit').innerText = currentWithdrawableProfit.toLocaleString() + ' ج.م';
             document.getElementById('tr-accumulated-profit').innerText = accumulatedHistoricalProfit.toLocaleString() + ' ج.م';
             document.getElementById('tr-safe-balance').innerText = safeCashNow.toLocaleString() + ' ج.م';
-            document.getElementById('tr-merchants-money').innerText = finStats.totalMerchantsDues.toLocaleString() + ' ج.م';
+            // jetDuesKpi: نفس القاعدة في ملخص الخزنة
+            document.getElementById('tr-merchants-money').innerText = (finStats.merchantsDuesCollected != null ? finStats.merchantsDuesCollected : finStats.totalMerchantsDues).toLocaleString() + ' ج.م';
+            let __tmn = document.getElementById('tr-merchants-money-note');
+            if (!__tmn) {
+                const __tmc = document.getElementById('tr-merchants-money');
+                if (__tmc && __tmc.parentNode) {
+                    __tmn = document.createElement('div');
+                    __tmn.id = 'tr-merchants-money-note';
+                    __tmn.className = 'mt-1 text-[11px] font-bold text-amber-600';
+                    __tmc.parentNode.insertBefore(__tmn, __tmc.nextSibling);
+                }
+            }
+            if (__tmn) {
+                const __tmw = finStats.merchantsDuesWithCouriers || 0;
+                if (__tmw > 0) { __tmn.innerText = 'منها ' + __tmw.toLocaleString() + ' ج.م لسه مع المناديب'; __tmn.style.display = ''; }
+                else { __tmn.innerText = ''; __tmn.style.display = 'none'; }
+            }
             document.getElementById('tr-couriers-money').innerText = finStats.totalCouriersCash.toLocaleString() + ' ج.م';
             document.getElementById('tr-total-out').innerText = totalOut.toLocaleString() + ' ج.م';
             document.getElementById('tr-total-expenses-badge').innerText = 'إجمالي المصروفات التشغيلية: ' + finStats.operatingExpenses.toLocaleString() + ' ج.م';
