@@ -2198,11 +2198,16 @@
         }
 
         function getOperatingFinancials() {
-            let totalCouriersCash = 0, totalMerchantsDues = 0, earnedProfitFromOrders = 0;
+            let totalCouriersCash = 0, totalMerchantsDues = 0, merchantsDuesCollected = 0, merchantsDuesWithCouriers = 0, earnedProfitFromOrders = 0;
             ordersData.forEach(o => {
                 const fin = calcOrderFinancials(o);
                 if (!o.settledCourier) totalCouriersCash += (parseFloat(o.paid) || 0);
-                if (!o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)) totalMerchantsDues += fin.netMerchant;
+                // jetDuesSplit: بنفصل المستحق المحصّل من المندوب عن المستحق اللي لسه معاه
+                if (!o.settledMerchant && ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)) {
+                    totalMerchantsDues += fin.netMerchant;
+                    if (o.settledCourier) merchantsDuesCollected += fin.netMerchant;
+                    else merchantsDuesWithCouriers += fin.netMerchant;
+                }
                 if (['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'].includes(o.status)) earnedProfitFromOrders += fin.companyNet;
             });
 
@@ -2223,7 +2228,7 @@
             const ownerRemainingNow = Math.max(0, ownerTotalEntitled - ownerWithdrawals);
             const currentWithdrawableProfit = ownerRemainingNow + totalPartnersRemainingNow;
 
-            return { totalCouriersCash, totalMerchantsDues, earnedProfitFromOrders, operatingExpenses, ownerWithdrawals, totalOperatingProfit, totalPartnersEntitled, totalPartnersPaid, totalPartnersRemainingNow, ownerTotalEntitled, ownerRemainingNow, currentWithdrawableProfit };
+            return { totalCouriersCash, totalMerchantsDues, merchantsDuesCollected, merchantsDuesWithCouriers, earnedProfitFromOrders, operatingExpenses, ownerWithdrawals, totalOperatingProfit, totalPartnersEntitled, totalPartnersPaid, totalPartnersRemainingNow, ownerTotalEntitled, ownerRemainingNow, currentWithdrawableProfit };
         }
 
         // =========================================================================
