@@ -743,6 +743,7 @@
                     <h2 class="text-base font-black text-slate-900"><i class="fa-solid fa-motorcycle text-cyan-600 ml-1"></i> إدارة أكونتات المناديب وتقفيل العهدة (الجزئي والكلي)</h2>
                     <p class="text-xs text-slate-500 mt-0.5">اضغط على المندوب لفتح تفاصيل أوردراته وتعديل العمولة أو استلام العهدة، أو حدده لحذفه من النظام</p>
                 </div>
+                <div id="jet-custody-split" class="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] font-bold text-amber-800"></div>
                 <div id="couriers-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs"></div>
             </div>
 
@@ -3382,6 +3383,30 @@
                 const __tmw = finStats.merchantsDuesWithCouriers || 0;
                 if (__tmw > 0) { __tmn.innerText = 'منها ' + __tmw.toLocaleString() + ' ج.م لسه مع المناديب'; __tmn.style.display = ''; }
                 else { __tmn.innerText = ''; __tmn.style.display = 'none'; }
+            }
+            // jetCustodySplit: تفكيك كاش المناديب في شاشة العهدة (صافي تجار + عمولة مناديب + ربح شركة + شحنات اتورّدت)
+            const __custDeliv = ['تم التسليم', 'تم التسليم جزئي', 'مرتجع وتم دفع الشحن', 'مرتجع ولم يدفع الشحن', 'تم الإلغاء وسيتم الإرجاع للتاجر'];
+            let __custPaid = 0, __custMerchant = 0, __custSettledM = 0, __custComm = 0;
+            ordersData.forEach(o => {
+                if (o.settledCourier) return;
+                const __cf = calcOrderFinancials(o);
+                __custPaid += (parseFloat(o.paid) || 0);
+                if (o.settledMerchant) { __custSettledM += (parseFloat(o.paid) || 0); return; }
+                if (__custDeliv.includes(o.status)) { __custMerchant += __cf.netMerchant; __custComm += (parseFloat(o.courierComm) || 0); }
+            });
+            const __custCompany = __custPaid - __custMerchant - __custSettledM;
+            const __custProfit = __custCompany - __custComm;
+            const __csEl = document.getElementById('jet-custody-split');
+            if (__csEl) {
+                const __fmt = function (v) { return Math.round(v).toLocaleString(); };
+                __csEl.innerHTML = '<div class="flex flex-wrap gap-x-4 gap-y-1">'
+                    + '<span>كاش مع المناديب: <b>' + __fmt(__custPaid) + ' ج.م</b></span>'
+                    + '<span>صافي مستحق للتجار: <b>' + __fmt(__custMerchant) + ' ج.م</b></span>'
+                    + '<span>عمولة المناديب: <b>' + __fmt(__custComm) + ' ج.م</b></span>'
+                    + '<span>صافي ربح الشركة: <b>' + __fmt(__custProfit) + ' ج.م</b></span>'
+                    + '<span>شحنات اتورّدت وكاشها لسه مع المندوب: <b>' + __fmt(__custSettledM) + ' ج.م</b></span>'
+                    + '</div>'
+                    + '<div class="text-[10px] text-amber-700 mt-0.5">' + __fmt(__custPaid) + ' = ' + __fmt(__custMerchant) + ' + ' + __fmt(__custComm) + ' + ' + __fmt(__custProfit) + ' + ' + __fmt(__custSettledM) + '</div>';
             }
             document.getElementById('tr-couriers-money').innerText = finStats.totalCouriersCash.toLocaleString() + ' ج.م';
             document.getElementById('tr-total-out').innerText = totalOut.toLocaleString() + ' ج.م';
